@@ -214,6 +214,9 @@ export function sanitizeAthleteForFirestore(athlete: Athlete): Athlete {
   if (rest.photoUrl && rest.photoUrl.length <= 350000) {
     sanitized.photoUrl = rest.photoUrl;
   }
+  if (rest.committeeRole && rest.committeeRole.trim()) {
+    sanitized.committeeRole = rest.committeeRole.trim().slice(0, 160);
+  }
 
   return stripUndefinedDeep(sanitized);
 }

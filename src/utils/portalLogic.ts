@@ -7,6 +7,7 @@ import type {
   CoachTitleCode,
   InitialRankEntry,
   KepriCity,
+  NavSection,
   PortalData,
   RatingCategory,
   RoundPairing,
@@ -238,6 +239,10 @@ export function filterAthletes(
       return false;
     }
     if (normalizedQuery) {
+      const resolvedRole = resolveAthleteCommitteeRole(
+        athlete.fullName,
+        athlete.committeeRole
+      );
       const searchable = [
         athlete.fullName,
         athlete.club,
@@ -246,6 +251,7 @@ export function filterAthletes(
         athlete.title,
         athlete.coachTitle ?? '',
         athlete.arbiterTitle ?? '',
+        resolvedRole ?? '',
       ]
         .join(' ')
         .toLowerCase();
@@ -361,92 +367,8 @@ export function parseStandingsCsv(csvText: string): StandingsParseResult {
   const semiCount = (headerLine.match(/;/g) ?? []).length;
   const delimiter = semiCount > commaCount ? ';' : ',';
 
-  const headers = splitDelimitedLine(headerLine, delimiter).map((h) =>
-    h.toLowerCase().replace(/[^a-z0-9]/g, '')
-  );
-
-  const hasHeaderRow = headers.some((h) =>
-    ['nama', 'name', 'pemain', 'player', 'rank', 'peringkat', 'pts', 'poin', 'points'].includes(
-      h
-    )
-  );
-
-  const findIdx = (candidates: string[], fallback: number): number => {
-    if (!hasHeaderRow) return fallback;
-    const idx = headers.findIndex((h) => candidates.some((c) => h.includes(c)));
-    return idx >= 0 ? idx : -1;
-  };
-
-  const rankIdx = findIdx(['peringkat', 'rank', 'rk', 'no', 'pos'], 0);
-  const titleIdx = findIdx(['gelar', 'title', 'tit'], 1);
-  const nameIdx = findIdx(['nama', 'name', 'pemain', 'player'], 2);
-  const clubIdx = findIdx(['klub', 'club', 'kecamatan', 'fed', 'kota'], 3);
-  const pointsIdx = findIdx(['poin', 'points', 'pts', 'skor', 'score'], 4);
-  const buchholzIdx = findIdx(['buchholz', 'tb1', 'tb', 'tiebreak', 'bh'], 5);
-  const deltaIdx = findIdx(['perubahan', 'ratingchange', 'delta', 'chg', 'elo'], 6);
-  const idIdx = findIdx(['percasiid', 'idpercasi', 'fideid', 'id'], -1);
-
-  const dataLines = hasHeaderRow ? rawLines.slice(1) : rawLines;
-  if (dataLines.length === 0) {
-    return {
-      standings: [],
-      errors: ['CSV hanya berisi baris judul kolom tanpa data peringkat pemain.'],
-    };
-  }
-
-  const standings: StandingEntry[] = [];
-  const errors: string[] = [];
-
-  dataLines.forEach((line, idx) => {
-    const rowNumber = hasHeaderRow ? idx + 2 : idx + 1;
-    const cols = splitDelimitedLine(line, delimiter);
-    const name = nameIdx >= 0 ? (cols[nameIdx] ?? '').trim() : '';
-
-    if (!name) {
-      errors.push(`Baris ${rowNumber}: Nama pemain wajib diisi.`);
-      return;
-    }
-
-    const parsedRank =
-      rankIdx >= 0 && cols[rankIdx]
-        ? Number.parseInt(cols[rankIdx], 10)
-        : standings.length + 1;
-    const parsedPoints =
-      pointsIdx >= 0 && cols[pointsIdx]
-        ? Number.parseFloat(cols[pointsIdx].replace(',', '.'))
-        : 0;
-    const parsedBuchholz =
-      buchholzIdx >= 0 && cols[buchholzIdx]
-        ? Number.parseFloat(cols[buchholzIdx].replace(',', '.'))
-        : 0;
-    const parsedDelta =
-      deltaIdx >= 0 && cols[deltaIdx]
-        ? Number.parseInt(cols[deltaIdx].replace('+', ''), 10)
-        : 0;
-
-    if (Number.isNaN(parsedPoints)) {
-      errors.push(`Baris ${rowNumber}: Nilai poin "${cols[pointsIdx]}" tidak valid.`);
-      return;
-    }
-
-    const rawTitle = titleIdx >= 0 ? (cols[titleIdx] ?? '').trim() : '';
-    const club = clubIdx >= 0 ? (cols[clubIdx] ?? '').trim() || 'Batam' : 'Batam';
-    const percasiId = idIdx >= 0 ? (cols[idIdx] ?? '').trim() || undefined : undefined;
-
-    standings.push({
-      rank: Number.isNaN(parsedRank) ? standings.length + 1 : parsedRank,
-      title: rawTitle || 'Non-Gelar',
-      name,
-      club,
-      points: parsedPoints,
-      buchholz: Number.isNaN(parsedBuchholz) ? 0 : parsedBuchholz,
-      ratingChange: Number.isNaN(parsedDelta) ? 0 : parsedDelta,
-      percasiId,
-    });
-  });
-
-  standings.sort((a, b) => a.rank - b.rank);
-  return { standings, errors };
+  const matrix = rawLines.map((line) => splitDelimitedLine(line, delimiter));
+  return parseStandingsMatrix(matrix);
 }
 
 export function parseStandingsJson(jsonText: string): StandingsParseResult {
@@ -511,13 +433,13 @@ export function parseStandingsJson(jsonText: string): StandingsParseResult {
 
 export function generateSampleCsvTemplate(): string {
   return [
-    'Peringkat,Gelar,Nama,Klub,Poin,Buchholz,PerubahanRating',
-    '1,NM,Godfrid Harry Mollyson Siregar,Semanggi Chess Club,6.5,31.5,14',
-    '2,NM,Nurdin Simanjuntak,-,6.0,30.0,10',
-    '3,NM,Sahat Sitanggang,-,5.5,29.5,8',
-    '4,MP,Suhandri,-,5.0,28.0,5',
-    '5,Non-Gelar,Hadi Hartoni Sembiring,-,4.5,27.5,6',
-    '6,Non-Gelar,Jon Toni,Semanggi Chess Club,4.0,25.0,4',
+    'Rank,S. No.,Name,Rating,FED,Club,Pts.,Res,BH,SB,PS,Rating +/-',
+    '1,1,Godfrid Harry Mollyson Siregar,2243,INA,Semanggi Chess Club,6.5,0,31.5,"31,5",27,14',
+    '2,2,Nurdin Simanjuntak,1960,INA,-,6.0,0,30.0,"28,0",25,10',
+    '3,3,Sahat Sitanggang,2033,INA,-,5.5,0,29.5,"25,5",24,8',
+    '4,4,Suhandri,1992,INA,-,5.0,0,28.0,"23,0",21,5',
+    '5,5,Hadi Hartoni Sembiring,0,INA,-,4.5,0,27.5,"20,5",19,6',
+    '6,6,Jon Toni,0,INA,Semanggi Chess Club,4.0,0,25.0,"17,0",16,4',
   ].join('\n');
 }
 
@@ -693,14 +615,16 @@ export function parseStandingsMatrix(rows: unknown[][]): StandingsParseResult {
       : 0;
 
     const rawTitle = titleIdx >= 0 ? String(cols[titleIdx] ?? '').trim() : '';
-    const club = clubIdx >= 0 ? String(cols[clubIdx] ?? '').trim() || 'Batam' : 'Batam';
+    const resolvedTitleFromName = resolvePlayerMasterTitle(name, [], rawTitle);
+    const cleanPlayerName = stripTitleSuffix(name) || name;
+    const club = clubIdx >= 0 ? String(cols[clubIdx] ?? '').trim() || '-' : '-';
     const percasiId =
       idIdx >= 0 ? String(cols[idIdx] ?? '').trim() || undefined : undefined;
 
     const entry: StandingEntry = {
       rank: Number.isNaN(parsedRank) ? standings.length + 1 : parsedRank,
-      title: rawTitle || 'Non-Gelar',
-      name,
+      title: resolvedTitleFromName ?? (rawTitle || 'Non-Gelar'),
+      name: cleanPlayerName,
       club,
       points: parsedPoints,
       buchholz: Number.isNaN(parsedBuchholz) ? 0 : parsedBuchholz,
@@ -779,8 +703,12 @@ export function parseStandingsExcelBuffer(
 
     const preferredSheetName =
       workbook.SheetNames.find((name) =>
-        /klasemen|standings|ranking|peringkat|hasil/i.test(name)
-      ) ?? workbook.SheetNames[0];
+        /klasemen|standings|final\s*rank/i.test(name)
+      ) ??
+      workbook.SheetNames.find((name) =>
+        /ranking|peringkat|hasil/i.test(name)
+      ) ??
+      workbook.SheetNames[0];
 
     const worksheet = workbook.Sheets[preferredSheetName];
     const rows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
@@ -802,17 +730,17 @@ export function parseStandingsExcelBuffer(
 
 export function generateSampleExcelBytes(): Uint8Array {
   const aoa = [
-    ['Peringkat', 'Gelar', 'Nama', 'Klub', 'Poin', 'Buchholz', 'PerubahanRating'],
-    [1, 'NM', 'Godfrid Harry Mollyson Siregar', 'Semanggi Chess Club', 6.5, 31.5, 14],
-    [2, 'NM', 'Nurdin Simanjuntak', '-', 6.0, 30.0, 10],
-    [3, 'NM', 'Sahat Sitanggang', '-', 5.5, 29.5, 8],
-    [4, 'MP', 'Suhandri', '-', 5.0, 28.0, 5],
-    [5, 'Non-Gelar', 'Hadi Hartoni Sembiring', '-', 4.5, 27.5, 6],
-    [6, 'Non-Gelar', 'Jon Toni', 'Semanggi Chess Club', 4.0, 25.0, 4],
+    ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
+    [1, 1, 'Godfrid Harry Mollyson Siregar', 2243, 'INA', 'Semanggi Chess Club', '6½', 0, 31.5, '31,50', 27, 14],
+    [2, 2, 'Nurdin Simanjuntak', 1960, 'INA', '-', 6, 0, 30, '28,00', 25, 10],
+    [3, 3, 'Sahat Sitanggang', 2033, 'INA', '-', '5½', 0, 29.5, '25,50', 24, 8],
+    [4, 4, 'Suhandri', 1992, 'INA', '-', 5, 0, 28, '23,00', 21, 5],
+    [5, 5, 'Hadi Hartoni Sembiring', 0, 'INA', '-', '4½', 0, 27.5, '20,50', 19, 6],
+    [6, 6, 'Jon Toni', 0, 'INA', 'Semanggi Chess Club', 4, 0, 25, '17,00', 16, 4],
   ];
   const worksheet = XLSX.utils.aoa_to_sheet(aoa);
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Klasemen');
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Klasemen Akhir');
   const out = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
   return new Uint8Array(out);
 }
@@ -1295,6 +1223,306 @@ export function generateSamplePairingsExcelBytes(roundNumber = 1): Uint8Array {
   return new Uint8Array(out);
 }
 
+export interface ThreeSheetTournamentParseResult {
+  sheetNames: string[];
+  matchedSheets: {
+    pairingSheet?: string;
+    hasilSheet?: string;
+    klasemenSheet?: string;
+  };
+  pairingCount: number;
+  hasilCount: number;
+  pairings: RoundPairing[];
+  detectedRounds: number[];
+  standings: StandingEntry[];
+  missingSheets: string[];
+  errors: string[];
+}
+
+function findSheetByExactOrPattern(
+  sheetNames: string[],
+  exactNormalized: string,
+  pattern: RegExp
+): string | undefined {
+  const cleanExact = exactNormalized.trim().toLowerCase();
+  return (
+    sheetNames.find((name) => name.trim().toLowerCase() === cleanExact) ??
+    sheetNames.find((name) => pattern.test(name.trim()))
+  );
+}
+
+function sheetHasHeaderOnly(
+  rows: unknown[][],
+  isHeaderFn: (tokens: string[]) => boolean
+): boolean {
+  const nonEmptyRows = rows.filter((row) =>
+    row.some((cell) => String(cell ?? '').trim() !== '')
+  );
+  if (nonEmptyRows.length === 0) return true;
+  if (nonEmptyRows.length === 1) {
+    const tokens = nonEmptyRows[0].map(normalizeHeaderToken);
+    return isHeaderFn(tokens);
+  }
+  const headerIdx = nonEmptyRows.findIndex((row) =>
+    isHeaderFn(row.map(normalizeHeaderToken))
+  );
+  return headerIdx >= 0 && headerIdx === nonEmptyRows.length - 1;
+}
+
+export function mergePairingAndResultSheets(
+  pairingRows: RoundPairing[],
+  resultRows: RoundPairing[]
+): RoundPairing[] {
+  const merged = pairingRows.map((p) => ({ ...p }));
+  const byRoundBoard = new Map<string, number>();
+  const byRoundPlayers = new Map<string, number>();
+
+  merged.forEach((row, index) => {
+    byRoundBoard.set(`${row.round}:${row.board}`, index);
+    const wKey = normalizeAthleteName(row.whiteName);
+    const bKey = normalizeAthleteName(row.blackName);
+    if (wKey && bKey) {
+      byRoundPlayers.set(`${row.round}:${wKey}|${bKey}`, index);
+    }
+  });
+
+  resultRows.forEach((res) => {
+    const rbKey = `${res.round}:${res.board}`;
+    const wKey = normalizeAthleteName(res.whiteName);
+    const bKey = normalizeAthleteName(res.blackName);
+    const rpKey = wKey && bKey ? `${res.round}:${wKey}|${bKey}` : '';
+
+    let matchIdx: number | undefined;
+    const candidateBoardIdx = byRoundBoard.get(rbKey);
+    if (candidateBoardIdx !== undefined) {
+      const candidate = merged[candidateBoardIdx]!;
+      const sameWhite = normalizeAthleteName(candidate.whiteName) === wKey;
+      const sameBlack = normalizeAthleteName(candidate.blackName) === bKey;
+      if (sameWhite && sameBlack) {
+        matchIdx = candidateBoardIdx;
+      }
+    }
+    if (matchIdx === undefined && rpKey && byRoundPlayers.has(rpKey)) {
+      matchIdx = byRoundPlayers.get(rpKey);
+    }
+    if (matchIdx === undefined && candidateBoardIdx !== undefined) {
+      matchIdx = candidateBoardIdx;
+    }
+
+    if (matchIdx !== undefined) {
+      const existing = merged[matchIdx]!;
+      merged[matchIdx] = {
+        ...existing,
+        whiteSeed: res.whiteSeed ?? existing.whiteSeed,
+        blackSeed: res.blackSeed ?? existing.blackSeed,
+        whiteTitle: res.whiteTitle ?? existing.whiteTitle,
+        blackTitle: res.blackTitle ?? existing.blackTitle,
+        whitePoints: res.whitePoints ?? existing.whitePoints,
+        blackPoints: res.blackPoints ?? existing.blackPoints,
+        result: res.result !== '*' ? res.result : existing.result,
+      };
+    } else {
+      const newIndex = merged.length;
+      merged.push({ ...res });
+      byRoundBoard.set(rbKey, newIndex);
+      if (rpKey) byRoundPlayers.set(rpKey, newIndex);
+    }
+  });
+
+  merged.sort((a, b) => (a.round !== b.round ? a.round - b.round : a.board - b.board));
+  return merged;
+}
+
+export function parseThreeSheetTournamentExcelBuffer(
+  data: ArrayBuffer | Uint8Array
+): ThreeSheetTournamentParseResult {
+  try {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    if (bytes.byteLength === 0) {
+      return {
+        sheetNames: [],
+        matchedSheets: {},
+        pairingCount: 0,
+        hasilCount: 0,
+        pairings: [],
+        detectedRounds: [],
+        standings: [],
+        missingSheets: ['Pairing Babak', 'Hasil Babak', 'Klasemen Akhir'],
+        errors: ['Berkas Excel kosong atau berukuran 0 byte.'],
+      };
+    }
+
+    const workbook = XLSX.read(bytes, { type: 'array' });
+    const sheetNames = workbook.SheetNames ?? [];
+    if (sheetNames.length === 0) {
+      return {
+        sheetNames: [],
+        matchedSheets: {},
+        pairingCount: 0,
+        hasilCount: 0,
+        pairings: [],
+        detectedRounds: [],
+        standings: [],
+        missingSheets: ['Pairing Babak', 'Hasil Babak', 'Klasemen Akhir'],
+        errors: ['Berkas Excel tidak memiliki lembar kerja (worksheet).'],
+      };
+    }
+
+    const pairingSheet = findSheetByExactOrPattern(
+      sheetNames,
+      'Pairing Babak',
+      /^pairing(\s*babak)?$/i
+    );
+    const hasilSheet = findSheetByExactOrPattern(
+      sheetNames,
+      'Hasil Babak',
+      /^hasil(\s*babak)?$/i
+    );
+    const klasemenSheet = findSheetByExactOrPattern(
+      sheetNames,
+      'Klasemen Akhir',
+      /^klasemen(\s*akhir)?$|^standings$/i
+    );
+
+    const missingSheets: string[] = [];
+    if (!pairingSheet) missingSheets.push('Pairing Babak (Sheet1)');
+    if (!hasilSheet) missingSheets.push('Hasil Babak (Sheet2)');
+    if (!klasemenSheet) missingSheets.push('Klasemen Akhir (Sheet3)');
+
+    if (missingSheets.length > 0) {
+      return {
+        sheetNames,
+        matchedSheets: { pairingSheet, hasilSheet, klasemenSheet },
+        pairingCount: 0,
+        hasilCount: 0,
+        pairings: [],
+        detectedRounds: [],
+        standings: [],
+        missingSheets,
+        errors: [
+          `Struktur sheet Excel belum sesuai. Wajib memiliki 3 sheet bernama "Pairing Babak", "Hasil Babak", dan "Klasemen Akhir". Sheet belum ditemukan: ${missingSheets.join(', ')}.`,
+        ],
+      };
+    }
+
+    const errors: string[] = [];
+    const isPairingHeader = (tokens: string[]) =>
+      tokens.some((t) => ['putih', 'white', 'namaputih', 'whitename', 'buahputih'].includes(t)) &&
+      tokens.some((t) => ['hitam', 'black', 'namahitam', 'blackname', 'buahhitam'].includes(t));
+    const isStandingsHeader = (tokens: string[]) =>
+      tokens.some((t) => ['nama', 'name', 'pemain', 'player', 'namapemain'].includes(t)) &&
+      tokens.some((t) => ['peringkat', 'rank', 'rk', 'pos', 'pts', 'poin', 'points', 'sno'].includes(t));
+
+    const pairingMatrix = XLSX.utils.sheet_to_json<unknown[]>(
+      workbook.Sheets[pairingSheet!],
+      { header: 1, raw: true, defval: '' }
+    );
+    const hasilMatrix = XLSX.utils.sheet_to_json<unknown[]>(
+      workbook.Sheets[hasilSheet!],
+      { header: 1, raw: true, defval: '' }
+    );
+    const klasemenMatrix = XLSX.utils.sheet_to_json<unknown[]>(
+      workbook.Sheets[klasemenSheet!],
+      { header: 1, raw: true, defval: '' }
+    );
+
+    let parsedPairings: RoundPairing[] = [];
+    if (!sheetHasHeaderOnly(pairingMatrix, isPairingHeader)) {
+      const pRes = parsePairingsMatrix(pairingMatrix, 1);
+      parsedPairings = pRes.pairings;
+      pRes.errors.forEach((err) => errors.push(`[Sheet "Pairing Babak"] ${err}`));
+    }
+
+    let parsedHasil: RoundPairing[] = [];
+    if (!sheetHasHeaderOnly(hasilMatrix, isPairingHeader)) {
+      const hRes = parsePairingsMatrix(hasilMatrix, 1);
+      parsedHasil = hRes.pairings;
+      hRes.errors.forEach((err) => errors.push(`[Sheet "Hasil Babak"] ${err}`));
+    }
+
+    let parsedStandings: StandingEntry[] = [];
+    if (!sheetHasHeaderOnly(klasemenMatrix, isStandingsHeader)) {
+      const kRes = parseStandingsMatrix(klasemenMatrix);
+      parsedStandings = kRes.standings;
+      kRes.errors.forEach((err) => errors.push(`[Sheet "Klasemen Akhir"] ${err}`));
+    }
+
+    if (
+      parsedPairings.length === 0 &&
+      parsedHasil.length === 0 &&
+      parsedStandings.length === 0 &&
+      errors.length === 0
+    ) {
+      errors.push(
+        'Ketiga sheet ("Pairing Babak", "Hasil Babak", dan "Klasemen Akhir") belum berisi data pemain/pertandingan.'
+      );
+    }
+
+    const pairings = mergePairingAndResultSheets(parsedPairings, parsedHasil);
+    const detectedRounds = Array.from(new Set(pairings.map((p) => p.round))).sort(
+      (a, b) => a - b
+    );
+
+    return {
+      sheetNames,
+      matchedSheets: { pairingSheet, hasilSheet, klasemenSheet },
+      pairingCount: parsedPairings.length,
+      hasilCount: parsedHasil.length,
+      pairings,
+      detectedRounds,
+      standings: parsedStandings,
+      missingSheets: [],
+      errors,
+    };
+  } catch {
+    return {
+      sheetNames: [],
+      matchedSheets: {},
+      pairingCount: 0,
+      hasilCount: 0,
+      pairings: [],
+      detectedRounds: [],
+      standings: [],
+      missingSheets: [],
+      errors: [
+        'Berkas Excel (.xls / .xlsx) tidak dapat dibaca. Pastikan format file valid dan tidak terproteksi kata sandi.',
+      ],
+    };
+  }
+}
+
+export function generateThreeSheetTournamentExcelBytes(): Uint8Array {
+  const pairingAoa = [
+    ['Babak', 'Meja', 'S.No. Putih', 'Putih', 'Poin Putih', 'Hasil', 'Poin Hitam', 'Hitam', 'S.No. Hitam'],
+    [1, 1, 1, 'Godfrid Harry Mollyson Siregar', '0', '*', '0', 'Sahat Sitanggang', 2],
+    [1, 2, 3, 'Nurdin Simanjuntak', '0', '*', '0', 'Suhandri', 4],
+    [1, 3, 5, 'Jonathan Charmian Vivaldy', '0', '*', '0', 'Jon Toni', 6],
+  ];
+  const hasilAoa = [
+    ['Babak', 'Meja', 'S.No. Putih', 'Putih', 'Poin Putih', 'Hasil', 'Poin Hitam', 'Hitam', 'S.No. Hitam'],
+    [1, 1, 1, 'Godfrid Harry Mollyson Siregar', '1', '1 - 0', '0', 'Sahat Sitanggang', 2],
+    [1, 2, 3, 'Nurdin Simanjuntak', '½', '½ - ½', '½', 'Suhandri', 4],
+    [1, 3, 5, 'Jonathan Charmian Vivaldy', '1', '1 - 0', '0', 'Jon Toni', 6],
+  ];
+  const klasemenAoa = [
+    ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
+    [1, 1, 'Godfrid Harry Mollyson Siregar', 2243, 'INA', 'Semanggi Chess Club', '6½', 0, 31.5, '31,50', 27, 14],
+    [2, 3, 'Nurdin Simanjuntak', 1960, 'INA', '-', 6, 0, 30, '28,00', 25, 10],
+    [3, 2, 'Sahat Sitanggang', 2033, 'INA', '-', '5½', 0, 29.5, '25,50', 24, 8],
+    [4, 4, 'Suhandri', 1992, 'INA', '-', 5, 0, 28, '23,00', 21, 5],
+    [5, 5, 'Jonathan Charmian Vivaldy', 1896, 'INA', 'Semanggi Chess Club', '4½', 0, 27.5, '20,50', 19, 6],
+    [6, 6, 'Jon Toni', 0, 'INA', 'Semanggi Chess Club', 4, 0, 25, '17,00', 16, 4],
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(pairingAoa), 'Pairing Babak');
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(hasilAoa), 'Hasil Babak');
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(klasemenAoa), 'Klasemen Akhir');
+
+  const out = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  return new Uint8Array(out);
+}
+
 export interface InitialRankingsParseResult {
   entries: InitialRankEntry[];
   usesDualRating: boolean;
@@ -1711,12 +1939,23 @@ export interface AthleteTournamentStandingSummary {
   ratingChange: number;
 }
 
+export interface WalkoverBreakdownStats {
+  total: number;
+  wins: number;
+  losses: number;
+  whiteWins: number;
+  whiteLosses: number;
+  blackWins: number;
+  blackLosses: number;
+}
+
 export interface AthleteDetailProfile {
   key: string;
   fullName: string;
   title: string;
   coachTitle?: string;
   arbiterTitle?: string;
+  committeeRole?: string;
   fed?: string;
   category: string;
   club: string;
@@ -1735,9 +1974,222 @@ export interface AthleteDetailProfile {
   totalStats: ColorWdlStats;
   whiteStats: ColorWdlStats;
   blackStats: ColorWdlStats;
+  walkoverStats: WalkoverBreakdownStats;
+  scheduledGames: number;
   ongoingGames: number;
   matches: AthleteMatchRecord[];
   standingsRecords: AthleteTournamentStandingSummary[];
+}
+
+export const OFFICIAL_COMMITTEE_ROLES_2026_2030: Record<string, string> = {
+  suhandri: 'Dewan Penasehat PERCASI Kota Batam',
+  'kombes pol drg. muhammad zakir': 'Dewan Penasehat PERCASI Kota Batam',
+  'irwan manalu': 'Dewan Penasehat PERCASI Kota Batam',
+  'dohn fredi siregar': 'Dewan Pertimbangan PERCASI Kota Batam',
+  'abdul hakim': 'Dewan Pertimbangan PERCASI Kota Batam',
+  'niko nixon situmorang': 'Ketua PERCASI Kota Batam',
+  'edison saragih': 'Ketua Harian PERCASI Kota Batam',
+  'sahat sitanggang': 'Wakil Ketua 1 PERCASI Kota Batam',
+  'agusta slamet': 'Wakil Ketua 2 PERCASI Kota Batam',
+  'muh baihaqi': 'Sekretaris PERCASI Kota Batam',
+  'william weekhai': 'Wakil Sekretaris 1 PERCASI Kota Batam',
+  'yurika f. angelia': 'Wakil Sekretaris PERCASI Kota Batam',
+  'endi dariyusman': 'Bendahara PERCASI Kota Batam',
+  'dendra sitohang': 'Wakil Bendahara PERCASI Kota Batam',
+  fahrizal: 'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam',
+  juminto: 'Koordinator Bidang Hubungan Masyarakat PERCASI Kota Batam',
+  'pandapotan panjaitan': 'Koordinator Bidang Komisi Disiplin PERCASI Kota Batam',
+  'junny purnama khoh': 'Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam',
+  fachrizal: 'Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam',
+  'abdi lisani firdaus': 'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam',
+  'slamet sugiarto': 'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam',
+  'ismail yudi': 'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam',
+  atlantika: 'Koordinator Bidang Kesehatan PERCASI Kota Batam',
+  'queen agave siregar': 'Koordinator Bidang Kesehatan PERCASI Kota Batam',
+  'aldriyanto syarif': 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
+  'paraden pakpahan': 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
+  'henny ginting': 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
+  'rizky ritonga': 'Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam',
+  'jon toni': 'Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam',
+  'mae timbul': 'Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam',
+};
+
+export function resolveAthleteCommitteeRole(
+  fullName: string,
+  explicitRole?: string
+): string | undefined {
+  if (explicitRole && explicitRole.trim()) {
+    return explicitRole.trim();
+  }
+  const baseBeforeComma = stripTitleSuffix(fullName).split(',')[0] ?? fullName;
+  const normalizedBase = baseBeforeComma
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  const strippedHonorific = normalizedBase
+    .replace(/^(letkol\s+laut)\s+/i, '')
+    .trim();
+  const canonicalKey =
+    ATHLETE_NAME_ALIASES[strippedHonorific] ?? strippedHonorific;
+  return (
+    OFFICIAL_COMMITTEE_ROLES_2026_2030[normalizedBase] ??
+    OFFICIAL_COMMITTEE_ROLES_2026_2030[canonicalKey]
+  );
+}
+
+const VALID_NAV_SECTIONS: Set<NavSection> = new Set([
+  'beranda',
+  'berita',
+  'keanggotaan',
+  'turnamen',
+  'peringkat',
+  'tentang',
+]);
+
+export function createAthleteSlug(name: string): string {
+  const cleanName = stripTitleSuffix(name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleanName || 'atlet';
+}
+
+export function buildAthleteHash(
+  identifier: string,
+  athletes: Athlete[] = []
+): string {
+  const byId = athletes.find((a) => a.id === identifier);
+  const identifierKey = normalizeAthleteName(identifier);
+  const targetAthlete =
+    byId ??
+    athletes.find((a) => normalizeAthleteName(a.fullName) === identifierKey) ??
+    athletes.find(
+      (a) =>
+        createAthleteSlug(a.fullName) === createAthleteSlug(identifier)
+    );
+  const displayName = targetAthlete?.fullName ?? stripTitleSuffix(identifier);
+  const slug = createAthleteSlug(displayName);
+  if (targetAthlete) {
+    const duplicateSlugCount = athletes.filter(
+      (a) => createAthleteSlug(a.fullName) === slug
+    ).length;
+    if (duplicateSlugCount > 1) {
+      return `#atlet/${encodeURIComponent(`${slug}--${targetAthlete.id}`)}`;
+    }
+  }
+  return `#atlet/${encodeURIComponent(slug)}`;
+}
+
+export function buildAthleteShareUrl(
+  identifier: string,
+  athletes: Athlete[] = [],
+  origin?: string,
+  pathname?: string
+): string {
+  const hash = buildAthleteHash(identifier, athletes);
+  const resolvedOrigin =
+    origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
+  const resolvedPath =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  if (!resolvedOrigin || resolvedOrigin === 'null') {
+    return hash;
+  }
+  const cleanPath = resolvedPath.startsWith('/') ? resolvedPath : `/${resolvedPath}`;
+  return `${resolvedOrigin}${cleanPath}${hash}`;
+}
+
+export function resolveAthleteIdentifierFromSlug(
+  rawSlug: string,
+  athletes: Athlete[]
+): string {
+  let decoded = rawSlug.trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // keep raw if malformed URI encoding
+  }
+  const suffixMarkerIdx = decoded.lastIndexOf('--');
+  if (suffixMarkerIdx >= 0) {
+    const candidateId = decoded.slice(suffixMarkerIdx + 2).trim();
+    if (candidateId) {
+      const exact = athletes.find((a) => a.id === candidateId);
+      if (exact) return exact.id;
+    }
+  }
+  const normalizedSlug = createAthleteSlug(decoded);
+  const matchedAthlete = athletes.find(
+    (a) => createAthleteSlug(a.fullName) === normalizedSlug
+  );
+  if (matchedAthlete) {
+    return matchedAthlete.id;
+  }
+  return decoded.replace(/-/g, ' ');
+}
+
+export function parseRouteFromLocation(locationLike: {
+  hash?: string;
+  pathname?: string;
+  search?: string;
+}): { section: NavSection; athleteSlug: string | null } {
+  const hash = (locationLike.hash ?? '').trim();
+  const search = (locationLike.search ?? '').trim();
+  const pathname = (locationLike.pathname ?? '').trim();
+
+  const hashAthleteMatch = /^#\/?atlet\/([^?#]+)/i.exec(hash);
+  if (hashAthleteMatch?.[1]) {
+    let decodedSlug = hashAthleteMatch[1];
+    try {
+      decodedSlug = decodeURIComponent(decodedSlug);
+    } catch {
+      // ignore decode error
+    }
+    return {
+      section: 'keanggotaan',
+      athleteSlug: decodedSlug,
+    };
+  }
+
+  if (search) {
+    const params = new URLSearchParams(search);
+    const querySlug = params.get('atlet');
+    if (querySlug && querySlug.trim()) {
+      return {
+        section: 'keanggotaan',
+        athleteSlug: querySlug.trim(),
+      };
+    }
+  }
+
+  const pathAthleteMatch = /\/atlet\/([^/?#]+)\/?$/i.exec(pathname);
+  if (pathAthleteMatch?.[1]) {
+    let decodedSlug = pathAthleteMatch[1];
+    try {
+      decodedSlug = decodeURIComponent(decodedSlug);
+    } catch {
+      // ignore decode error
+    }
+    return {
+      section: 'keanggotaan',
+      athleteSlug: decodedSlug,
+    };
+  }
+
+  const cleanHashSection = hash
+    .replace(/^#\/?/, '')
+    .toLowerCase() as NavSection;
+  if (VALID_NAV_SECTIONS.has(cleanHashSection)) {
+    return {
+      section: cleanHashSection,
+      athleteSlug: null,
+    };
+  }
+
+  return {
+    section: 'beranda',
+    athleteSlug: null,
+  };
 }
 
 const ATHLETE_NAME_ALIASES: Record<string, string> = {
@@ -1996,15 +2448,46 @@ export function evaluatePairingOutcome(
   if (!normalized || normalized === '*') {
     return { outcome: 'Berlangsung', isForfeit: false };
   }
-  const isForfeit = normalized.includes('F');
+  const isForfeit =
+    normalized.includes('F') ||
+    normalized.includes('+') ||
+    normalized.includes('WO') ||
+    normalized === '0-0' ||
+    normalized === '---' ||
+    normalized === '--';
 
-  if (normalized === '1-0' || normalized === '1F-0F') {
+  if (
+    normalized === '1-0' ||
+    normalized === '1F-0F' ||
+    normalized === '1F-0' ||
+    normalized === '1-0F' ||
+    normalized === '+--' ||
+    normalized === '+/-' ||
+    normalized === '+-'
+  ) {
     return { outcome: color === 'Putih' ? 'Menang' : 'Kalah', isForfeit };
   }
-  if (normalized === '0-1' || normalized === '0F-1F') {
+  if (
+    normalized === '0-1' ||
+    normalized === '0F-1F' ||
+    normalized === '0-1F' ||
+    normalized === '0F-1' ||
+    normalized === '--+' ||
+    normalized === '-/+' ||
+    normalized === '-+'
+  ) {
     return { outcome: color === 'Hitam' ? 'Menang' : 'Kalah', isForfeit };
   }
-  if (normalized === '0F-0F' || normalized === '0-0') {
+  if (
+    normalized === '0F-0F' ||
+    normalized === '0F-0' ||
+    normalized === '0-0F' ||
+    normalized === '0-0' ||
+    normalized === '---' ||
+    normalized === '--' ||
+    normalized === 'F-F' ||
+    normalized === 'WO'
+  ) {
     return { outcome: 'Kalah', isForfeit: true };
   }
   if (
@@ -2044,13 +2527,47 @@ export function buildAthleteDetailProfile(
 ): AthleteDetailProfile {
   const byId = athletes.find((a) => a.id === identifier);
   const identifierKey = normalizeAthleteName(identifier);
+  const identifierSlug = createAthleteSlug(identifier);
   const registeredAthlete =
     byId ??
-    athletes.find((a) => normalizeAthleteName(a.fullName) === identifierKey);
+    athletes.find((a) => normalizeAthleteName(a.fullName) === identifierKey) ??
+    athletes.find((a) => createAthleteSlug(a.fullName) === identifierSlug);
 
-  const targetKey = registeredAthlete
+  let targetKey = registeredAthlete
     ? normalizeAthleteName(registeredAthlete.fullName)
     : identifierKey;
+
+  if (!registeredAthlete && identifierSlug) {
+    for (const tournament of tournaments) {
+      const fromInit = tournament.initialRankings?.find(
+        (ir) => createAthleteSlug(ir.name) === identifierSlug
+      );
+      if (fromInit) {
+        targetKey = normalizeAthleteName(fromInit.name);
+        break;
+      }
+      const fromStanding = tournament.standings.find(
+        (s) => createAthleteSlug(s.name) === identifierSlug
+      );
+      if (fromStanding) {
+        targetKey = normalizeAthleteName(fromStanding.name);
+        break;
+      }
+      const fromPairing = tournament.pairings.find(
+        (p) =>
+          createAthleteSlug(p.whiteName) === identifierSlug ||
+          createAthleteSlug(p.blackName) === identifierSlug
+      );
+      if (fromPairing) {
+        const matchedName =
+          createAthleteSlug(fromPairing.whiteName) === identifierSlug
+            ? fromPairing.whiteName
+            : fromPairing.blackName;
+        targetKey = normalizeAthleteName(matchedName);
+        break;
+      }
+    }
+  }
 
   const standingsRecords: AthleteTournamentStandingSummary[] = [];
   let matchedStanding: StandingEntry | undefined;
@@ -2065,6 +2582,10 @@ export function buildAthleteDetailProfile(
   let blackWins = 0;
   let blackDraws = 0;
   let blackLosses = 0;
+  let whiteWoWins = 0;
+  let whiteWoLosses = 0;
+  let blackWoWins = 0;
+  let blackWoLosses = 0;
   let ongoingGames = 0;
 
   tournaments.forEach((tournament) => {
@@ -2074,6 +2595,12 @@ export function buildAthleteDetailProfile(
       );
       if (initMatch) {
         matchedInitial = initMatch;
+        if (!registeredAthlete && initMatch.name) {
+          const cleanInitName = stripTitleSuffix(initMatch.name);
+          if (cleanInitName.length > fallbackDisplayName.length || fallbackDisplayName === 'Isma Yudi') {
+            fallbackDisplayName = cleanInitName;
+          }
+        }
         if (fallbackTitle === 'Non-Gelar') {
           const fromInitTitle = normalizeMasterTitleCode(
             initMatch.title ?? extractTitleSuffix(initMatch.name)
@@ -2144,7 +2671,15 @@ export function buildAthleteDetailProfile(
         return;
       }
 
-      if (color === 'Putih') {
+      if (isForfeit) {
+        if (color === 'Putih') {
+          if (outcome === 'Menang') whiteWoWins += 1;
+          else whiteWoLosses += 1;
+        } else {
+          if (outcome === 'Menang') blackWoWins += 1;
+          else blackWoLosses += 1;
+        }
+      } else if (color === 'Putih') {
         if (outcome === 'Menang') whiteWins += 1;
         else if (outcome === 'Remis') whiteDraws += 1;
         else whiteLosses += 1;
@@ -2181,6 +2716,17 @@ export function buildAthleteDetailProfile(
     whiteDraws + blackDraws,
     whiteLosses + blackLosses
   );
+  const walkoverWins = whiteWoWins + blackWoWins;
+  const walkoverLosses = whiteWoLosses + blackWoLosses;
+  const walkoverStats: WalkoverBreakdownStats = {
+    total: walkoverWins + walkoverLosses,
+    wins: walkoverWins,
+    losses: walkoverLosses,
+    whiteWins: whiteWoWins,
+    whiteLosses: whiteWoLosses,
+    blackWins: blackWoWins,
+    blackLosses: blackWoLosses,
+  };
 
   const resolvedCity = registeredAthlete
     ? getAthleteCity(registeredAthlete)
@@ -2190,12 +2736,18 @@ export function buildAthleteDetailProfile(
         ? inferAthleteCity(matchedStanding.club)
         : 'Kota Batam';
 
+  const resolvedFullName = registeredAthlete?.fullName ?? fallbackDisplayName;
+
   return {
     key: targetKey,
-    fullName: registeredAthlete?.fullName ?? fallbackDisplayName,
+    fullName: resolvedFullName,
     title: fallbackTitle,
     coachTitle: registeredAthlete?.coachTitle,
     arbiterTitle: registeredAthlete?.arbiterTitle,
+    committeeRole: resolveAthleteCommitteeRole(
+      resolvedFullName,
+      registeredAthlete?.committeeRole
+    ),
     fed: matchedStanding?.fed ?? matchedInitial?.fed ?? (registeredAthlete ? 'INA' : undefined),
     category:
       registeredAthlete?.category ??
@@ -2232,6 +2784,8 @@ export function buildAthleteDetailProfile(
     totalStats,
     whiteStats,
     blackStats,
+    walkoverStats,
+    scheduledGames: totalStats.games + walkoverStats.total,
     ongoingGames,
     matches,
     standingsRecords,

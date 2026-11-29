@@ -66,7 +66,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'fullName', 'title', 'coachTitle', 'arbiterTitle', 'category', 'gender',
           'birthDate', 'birthYear', 'club', 'city', 'district',
-          'photoUrl', 'ratings', 'bio', 'federationStatus', 'tournamentHistory'
+          'photoUrl', 'ratings', 'bio', 'federationStatus', 'committeeRole', 'tournamentHistory'
         ])
         && data.id is string && data.id == athleteId && isValidId(data.id)
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 160
@@ -84,6 +84,7 @@ service cloud.firestore {
         && isValidRatingsMap(data.ratings)
         && data.bio is string && data.bio.size() <= 2000
         && data.federationStatus in ['Atlet', 'Aktif', 'Pembinaan Daerah']
+        && (!('committeeRole' in data) || (data.committeeRole is string && data.committeeRole.size() <= 160))
         && data.tournamentHistory is list && data.tournamentHistory.size() <= 100
         && (data.tournamentHistory.size() == 0 || data.tournamentHistory[0] is map);
     }
@@ -173,7 +174,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'fullName', 'title', 'coachTitle', 'arbiterTitle', 'category', 'gender',
           'birthDate', 'birthYear', 'club', 'city', 'district',
-          'photoUrl', 'ratings', 'bio', 'federationStatus', 'tournamentHistory'
+          'photoUrl', 'ratings', 'bio', 'federationStatus', 'committeeRole', 'tournamentHistory'
         ]);
       allow delete: if isAdmin() && isValidId(athleteId);
     }

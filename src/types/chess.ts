@@ -96,6 +96,7 @@ export interface Athlete {
   };
   bio: string;
   federationStatus: 'Atlet' | 'Aktif' | 'Pembinaan Daerah';
+  committeeRole?: string;
   tournamentHistory: AthleteTournamentRecord[];
 }
 

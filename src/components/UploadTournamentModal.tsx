@@ -1,6 +1,7 @@
 import { Download, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type {
+  Athlete,
   RoundPairing,
   StandingEntry,
   TimeControlCategory,
@@ -8,6 +9,7 @@ import type {
   TournamentStatus,
 } from '../types/chess';
 import {
+  formatRatingDelta,
   generateSampleCsvTemplate,
   generateSampleExcelBytes,
   generateSamplePairingsExcelBytes,
@@ -17,45 +19,65 @@ import {
   parseStandingsCsv,
   parseStandingsExcelBuffer,
   parseStandingsJson,
+  resolvePlayerMasterTitle,
+  stripTitleSuffix,
 } from '../utils/portalLogic';
 import { downloadBinaryFile, downloadTextFile } from '../utils/storage';
 
 interface UploadTournamentModalProps {
   isOpen: boolean;
   editingTournament?: Tournament | null;
+  athletes?: Athlete[];
   onClose: () => void;
   onSaveTournament: (tournament: Tournament, isEdit: boolean) => void;
 }
 
-type StandingExtraMeta = Pick<
-  StandingEntry,
-  'sNo' | 'rating' | 'fed' | 'category' | 'de' | 'sb' | 'ps'
->;
+type StandingExtraMeta = Pick<StandingEntry, 'category' | 'de'>;
 
 interface EditableRow {
   rank: string;
+  sNo: string;
   title: string;
   name: string;
+  rating: string;
+  fed: string;
   club: string;
   points: string;
+  res: string;
   buchholz: string;
+  sb: string;
+  ps: string;
   ratingChange: string;
   meta?: StandingExtraMeta;
 }
 
 const DEFAULT_ROW: EditableRow = {
   rank: '1',
-  title: 'FM',
+  sNo: '1',
+  title: 'Non-Gelar',
   name: '',
+  rating: '0',
+  fed: 'INA',
   club: 'Semanggi Chess Club',
   points: '5.0',
+  res: '0',
   buchholz: '24.5',
-  ratingChange: '8',
+  sb: '0,00',
+  ps: '0',
+  ratingChange: '0',
 };
+
+function parseScoreText(raw: string): number {
+  const normalized = raw.trim().replace(/½/g, '.5').replace(',', '.');
+  if (!normalized) return 0;
+  const parsed = Number.parseFloat(normalized === '.5' ? '0.5' : normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 
 export function UploadTournamentModal({
   isOpen,
   editingTournament = null,
+  athletes = [],
   onClose,
   onSaveTournament,
 }: UploadTournamentModalProps) {
@@ -78,8 +100,8 @@ export function UploadTournamentModal({
   const [parseErrors, setParseErrors] = useState<string[]>([]);
 
   const [rows, setRows] = useState<EditableRow[]>([
-    { ...DEFAULT_ROW, rank: '1' },
-    { ...DEFAULT_ROW, rank: '2', title: 'NM', points: '4.5', buchholz: '23.0', ratingChange: '4' },
+    { ...DEFAULT_ROW, rank: '1', sNo: '1' },
+    { ...DEFAULT_ROW, rank: '2', sNo: '2', points: '4.5', buchholz: '23.0', ratingChange: '4' },
   ]);
   const [draftPairings, setDraftPairings] = useState<RoundPairing[]>([]);
   const [pairingTargetRound, setPairingTargetRound] = useState<number | 'auto'>(1);
@@ -103,22 +125,23 @@ export function UploadTournamentModal({
       setChiefArbiter(editingTournament.chiefArbiter);
       setDescription(editingTournament.description);
       setRows(
-        editingTournament.standings.map((s) => ({
+        editingTournament.standings.map((s, idx) => ({
           rank: String(s.rank),
+          sNo: s.sNo !== undefined ? String(s.sNo) : String(idx + 1),
           title: s.title,
-          name: s.name,
-          club: s.club,
-          points: String(s.points),
-          buchholz: String(s.buchholz),
+          name: stripTitleSuffix(s.name),
+          rating: s.rating !== undefined ? String(s.rating) : '0',
+          fed: s.fed ?? 'INA',
+          club: s.club ?? '-',
+          points: s.pointsDisplay ?? String(s.points),
+          res: String(s.res ?? s.de ?? 0),
+          buchholz: s.bhDisplay ?? String(s.buchholz),
+          sb: s.sb !== undefined ? String(s.sb) : '0,00',
+          ps: s.ps !== undefined ? String(s.ps) : '0',
           ratingChange: String(s.ratingChange),
           meta: {
-            sNo: s.sNo,
-            rating: s.rating,
-            fed: s.fed,
             category: s.category,
             de: s.de,
-            sb: s.sb,
-            ps: s.ps,
           },
         }))
       );
@@ -141,8 +164,8 @@ export function UploadTournamentModal({
       setChiefArbiter('WN Agus Kurniawan, FA');
       setDescription('');
       setRows([
-        { ...DEFAULT_ROW, rank: '1' },
-        { ...DEFAULT_ROW, rank: '2', title: 'NM', points: '4.5', buchholz: '23.0', ratingChange: '4' },
+        { ...DEFAULT_ROW, rank: '1', sNo: '1' },
+        { ...DEFAULT_ROW, rank: '2', sNo: '2', points: '4.5', buchholz: '23.0', ratingChange: '4' },
       ]);
       setDraftPairings([]);
       setPairingTargetRound(1);
@@ -295,9 +318,13 @@ export function UploadTournamentModal({
       {
         ...DEFAULT_ROW,
         rank: String(prev.length + 1),
+        sNo: String(prev.length + 1),
         title: 'Non-Gelar',
         points: '3.0',
+        res: '0',
         buchholz: '20.0',
+        sb: '0,00',
+        ps: '0',
         ratingChange: '0',
       },
     ]);
@@ -353,20 +380,44 @@ export function UploadTournamentModal({
         return;
       }
       finalStandings = validRows.map((r, idx) => {
-        const pts = Number.parseFloat(r.points) || 0;
-        const bh = Number.parseFloat(r.buchholz) || 0;
-        return {
+        const rawPoints = r.points.trim();
+        const rawBh = r.buchholz.trim();
+        const pts = parseScoreText(rawPoints);
+        const bh = parseScoreText(rawBh);
+        const parsedSNo = Number.parseInt(r.sNo.trim(), 10);
+        const rawRtg = r.rating.trim();
+        const parsedRtg = Number.parseInt(rawRtg, 10);
+        const ratingValue: number | string =
+          rawRtg === ''
+            ? 0
+            : /^\d+$/.test(rawRtg) && Number.isFinite(parsedRtg)
+              ? parsedRtg
+              : rawRtg;
+        const parsedRes = Number.parseInt(r.res.trim(), 10);
+        const resolvedTitle =
+          resolvePlayerMasterTitle(r.name, athletes, r.title) ??
+          (r.title.trim() || 'Non-Gelar');
+        const cleanPlayerName = stripTitleSuffix(r.name.trim()) || r.name.trim();
+
+        const entry: StandingEntry = {
           ...(r.meta ?? {}),
-          rank: Number.parseInt(r.rank, 10) || idx + 1,
-          title: r.title.trim() || 'Non-Gelar',
-          name: r.name.trim(),
-          club: r.club.trim() || 'Batam',
+          rank: Number.parseInt(r.rank.trim(), 10) || idx + 1,
+          sNo: Number.isFinite(parsedSNo) && parsedSNo > 0 ? parsedSNo : idx + 1,
+          title: resolvedTitle,
+          name: cleanPlayerName,
+          rating: ratingValue,
+          fed: r.fed.trim().toUpperCase() || 'INA',
+          club: r.club.trim() || '-',
           points: pts,
-          pointsDisplay: Number.isInteger(pts) ? String(pts) : pts.toFixed(1),
+          pointsDisplay: rawPoints || (Number.isInteger(pts) ? String(pts) : pts.toFixed(1)),
+          res: Number.isFinite(parsedRes) ? parsedRes : 0,
           buchholz: bh,
-          bhDisplay: Number.isInteger(bh) ? String(bh) : bh.toFixed(1),
-          ratingChange: Number.parseInt(r.ratingChange, 10) || 0,
+          bhDisplay: rawBh || (Number.isInteger(bh) ? String(bh) : bh.toFixed(1)),
+          ratingChange: Number.parseInt(r.ratingChange.replace('+', '').trim(), 10) || 0,
         };
+        if (r.sb.trim()) entry.sb = r.sb.trim();
+        if (r.ps.trim()) entry.ps = r.ps.trim();
+        return entry;
       });
       finalStandings.sort((a, b) => a.rank - b.rank);
     }
@@ -440,7 +491,7 @@ export function UploadTournamentModal({
         aria-modal="true"
         aria-labelledby="upload-tournament-title"
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl"
+        className="relative max-h-[90vh] w-full max-w-6xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
           <h2
@@ -733,7 +784,7 @@ export function UploadTournamentModal({
                     rows={5}
                     value={rawText}
                     onChange={(e) => parseRawInput(e.target.value, false)}
-                    placeholder="Peringkat,Gelar,Nama,Klub,Poin,Buchholz,PerubahanRating&#10;1,NM,Godfrid Harry Mollyson Siregar,Semanggi Chess Club,6.5,31.5,14"
+                    placeholder="Rank,S. No.,Name,Rating,FED,Club,Pts.,Res,BH,SB,PS,Rating +/-&#10;1,1,Godfrid Harry Mollyson Siregar,2243,INA,Semanggi Chess Club,6.5,0,31.5,&quot;31,5&quot;,27,14"
                     className="font-mono-tabular w-full rounded-md border border-slate-300 p-3 text-xs focus:border-[#0F2342] focus:outline-none"
                   />
                 </div>
@@ -754,42 +805,62 @@ export function UploadTournamentModal({
                     <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-[#0F2342]">
                       Pratinjau Klasemen Tervalidasi ({parsedStandings.length} Pemain)
                     </div>
-                    <div className="max-h-48 overflow-y-auto">
-                      <table className="w-full border-collapse text-left text-xs">
+                    <div className="max-h-56 overflow-x-auto overflow-y-auto">
+                      <table className="w-full min-w-[920px] border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-slate-200 bg-white text-slate-500">
-                            <th className="px-3 py-2">Pos</th>
-                            <th className="px-3 py-2">Gelar</th>
-                            <th className="px-3 py-2">Nama</th>
-                            <th className="px-3 py-2">Klub</th>
-                            <th className="px-3 py-2 text-right">Poin</th>
-                            <th className="px-3 py-2 text-right">TB/BH</th>
-                            <th className="px-3 py-2 text-right">+/-</th>
+                          <tr className="border-b border-slate-200 bg-white text-slate-600 font-bold">
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">Rank</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">S. No.</th>
+                            <th className="min-w-[220px] px-3 py-2 text-center whitespace-nowrap">Name</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">Rating</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">FED</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">Club</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">Pts.</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">Res</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">BH</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">SB</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">PS</th>
+                            <th className="px-2.5 py-2 text-center whitespace-nowrap">Rating +/-</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {parsedStandings.map((row, idx) => (
-                            <tr key={idx}>
-                              <td className="font-mono-tabular px-3 py-1.5 font-bold">
-                                #{row.rank}
+                            <tr key={idx} className="hover:bg-slate-50">
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center font-bold text-[#0F2342]">
+                                {row.rank}
                               </td>
-                              <td className="font-mono-tabular px-3 py-1.5">
-                                {row.title}
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center text-slate-600">
+                                {row.sNo ?? '-'}
                               </td>
-                              <td className="px-3 py-1.5 font-semibold">
+                              <td className="min-w-[220px] px-3 py-1.5 font-semibold text-slate-900 whitespace-nowrap">
                                 {row.name}
                               </td>
-                              <td className="px-3 py-1.5 text-slate-600">
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center text-slate-700">
+                                {row.rating ?? '-'}
+                              </td>
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center text-slate-600">
+                                {row.fed ?? 'INA'}
+                              </td>
+                              <td className="px-2.5 py-1.5 text-slate-600 whitespace-nowrap">
                                 {row.club}
                               </td>
-                              <td className="font-mono-tabular px-3 py-1.5 text-right font-bold">
-                                {row.points.toFixed(1)}
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center font-bold text-[#0F2342]">
+                                {row.pointsDisplay ?? row.points.toFixed(1)}
                               </td>
-                              <td className="font-mono-tabular px-3 py-1.5 text-right">
-                                {row.buchholz.toFixed(1)}
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center text-slate-600">
+                                {row.res ?? row.de ?? 0}
                               </td>
-                              <td className="font-mono-tabular px-3 py-1.5 text-right">
-                                {row.ratingChange}
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center text-slate-700">
+                                {row.bhDisplay ?? row.buchholz.toFixed(1)}
+                              </td>
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center text-slate-700">
+                                {row.sb ?? '-'}
+                              </td>
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center text-slate-700">
+                                {row.ps ?? '-'}
+                              </td>
+                              <td className="font-mono-tabular px-2.5 py-1.5 text-center font-bold">
+                                {formatRatingDelta(row.ratingChange)}
                               </td>
                             </tr>
                           ))}
@@ -801,18 +872,23 @@ export function UploadTournamentModal({
               </div>
             ) : (
               <div className="mt-4 space-y-3">
-                <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-md border border-slate-200">
-                  <table className="w-full border-collapse text-left text-xs">
+                <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-md border border-slate-200">
+                  <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
                     <thead className="sticky top-0 z-10">
                       <tr className="border-b border-slate-200 bg-slate-50 font-bold text-slate-600">
-                        <th className="px-2 py-2 w-14">Pos</th>
-                        <th className="px-2 py-2 w-24">Gelar</th>
-                        <th className="px-2 py-2">Nama Pemain *</th>
-                        <th className="px-2 py-2">Klub / Kecamatan</th>
-                        <th className="px-2 py-2 w-20">Poin</th>
-                        <th className="px-2 py-2 w-20">Buchholz</th>
-                        <th className="px-2 py-2 w-20">+/- Rtg</th>
-                        <th className="px-2 py-2 w-10">Aksi</th>
+                        <th className="w-16 px-2 py-2.5 text-center whitespace-nowrap">Rank</th>
+                        <th className="w-16 px-2 py-2.5 text-center whitespace-nowrap">S. No.</th>
+                        <th className="min-w-[230px] px-2 py-2.5 text-center whitespace-nowrap">Name</th>
+                        <th className="w-20 px-2 py-2.5 text-center whitespace-nowrap">Rating</th>
+                        <th className="w-16 px-2 py-2.5 text-center whitespace-nowrap">FED</th>
+                        <th className="min-w-[140px] px-2 py-2.5 text-center whitespace-nowrap">Club</th>
+                        <th className="w-16 px-2 py-2.5 text-center whitespace-nowrap">Pts.</th>
+                        <th className="w-14 px-2 py-2.5 text-center whitespace-nowrap">Res</th>
+                        <th className="w-20 px-2 py-2.5 text-center whitespace-nowrap">BH</th>
+                        <th className="w-20 px-2 py-2.5 text-center whitespace-nowrap">SB</th>
+                        <th className="w-16 px-2 py-2.5 text-center whitespace-nowrap">PS</th>
+                        <th className="w-24 px-2 py-2.5 text-center whitespace-nowrap">Rating +/-</th>
+                        <th className="w-12 px-2 py-2.5 text-center whitespace-nowrap">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -821,69 +897,120 @@ export function UploadTournamentModal({
                           <td className="p-1.5">
                             <input
                               type="number"
-                              aria-label={`Peringkat baris ${idx + 1}`}
+                              aria-label={`Rank baris ${idx + 1}`}
                               value={row.rank}
                               onChange={(e) => updateRow(idx, 'rank', e.target.value)}
-                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-xs"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="number"
+                              aria-label={`S. No. baris ${idx + 1}`}
+                              value={row.sNo}
+                              onChange={(e) => updateRow(idx, 'sNo', e.target.value)}
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
                             />
                           </td>
                           <td className="p-1.5">
                             <input
                               type="text"
-                              aria-label={`Gelar baris ${idx + 1}`}
-                              value={row.title}
-                              onChange={(e) => updateRow(idx, 'title', e.target.value)}
-                              className="h-8 w-full rounded border border-slate-300 px-2 text-xs"
-                            />
-                          </td>
-                          <td className="p-1.5">
-                            <input
-                              type="text"
-                              aria-label={`Nama pemain baris ${idx + 1}`}
+                              aria-label={`Name baris ${idx + 1}`}
                               value={row.name}
                               onChange={(e) => updateRow(idx, 'name', e.target.value)}
-                              placeholder="Nama atlet..."
-                              className="h-8 w-full rounded border border-slate-300 px-2 text-xs"
+                              placeholder="Nama peserta..."
+                              className="h-8 w-full min-w-[220px] rounded border border-slate-300 px-2 text-xs"
                             />
                           </td>
                           <td className="p-1.5">
                             <input
                               type="text"
-                              aria-label={`Klub baris ${idx + 1}`}
+                              aria-label={`Rating baris ${idx + 1}`}
+                              value={row.rating}
+                              onChange={(e) => updateRow(idx, 'rating', e.target.value)}
+                              placeholder="0"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              aria-label={`FED baris ${idx + 1}`}
+                              value={row.fed}
+                              onChange={(e) => updateRow(idx, 'fed', e.target.value)}
+                              placeholder="INA"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs uppercase"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              aria-label={`Club baris ${idx + 1}`}
                               value={row.club}
                               onChange={(e) => updateRow(idx, 'club', e.target.value)}
-                              className="h-8 w-full rounded border border-slate-300 px-2 text-xs"
+                              placeholder="Klub / Kota"
+                              className="h-8 w-full min-w-[130px] rounded border border-slate-300 px-2 text-xs"
                             />
                           </td>
                           <td className="p-1.5">
                             <input
-                              type="number"
-                              step="0.5"
-                              aria-label={`Poin baris ${idx + 1}`}
+                              type="text"
+                              aria-label={`Pts. baris ${idx + 1}`}
                               value={row.points}
                               onChange={(e) => updateRow(idx, 'points', e.target.value)}
-                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-xs"
+                              placeholder="5.0"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
                             />
                           </td>
                           <td className="p-1.5">
                             <input
                               type="number"
-                              step="0.5"
-                              aria-label={`Buchholz baris ${idx + 1}`}
+                              aria-label={`Res baris ${idx + 1}`}
+                              value={row.res}
+                              onChange={(e) => updateRow(idx, 'res', e.target.value)}
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              aria-label={`BH baris ${idx + 1}`}
                               value={row.buchholz}
                               onChange={(e) => updateRow(idx, 'buchholz', e.target.value)}
-                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-xs"
+                              placeholder="24.5"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
                             />
                           </td>
                           <td className="p-1.5">
                             <input
-                              type="number"
-                              aria-label={`Perubahan rating baris ${idx + 1}`}
+                              type="text"
+                              aria-label={`SB baris ${idx + 1}`}
+                              value={row.sb}
+                              onChange={(e) => updateRow(idx, 'sb', e.target.value)}
+                              placeholder="19,00"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              aria-label={`PS baris ${idx + 1}`}
+                              value={row.ps}
+                              onChange={(e) => updateRow(idx, 'ps', e.target.value)}
+                              placeholder="20"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              aria-label={`Rating +/- baris ${idx + 1}`}
                               value={row.ratingChange}
                               onChange={(e) =>
                                 updateRow(idx, 'ratingChange', e.target.value)
                               }
-                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-xs"
+                              placeholder="0"
+                              className="font-mono-tabular h-8 w-full rounded border border-slate-300 px-2 text-center text-xs"
                             />
                           </td>
                           <td className="p-1.5 text-center">

@@ -39,6 +39,7 @@ export function MemberFormModal({
   const [title, setTitle] = useState<TitleCode>('Non-Gelar');
   const [coachTitle, setCoachTitle] = useState<CoachTitleCode | ''>('');
   const [arbiterTitle, setArbiterTitle] = useState<ArbiterTitleCode | ''>('');
+  const [committeeRole, setCommitteeRole] = useState('');
   const [category, setCategory] = useState<AthleteCategory>('Senior Putra');
   const [gender, setGender] = useState<'Putra' | 'Putri'>('Putra');
   const [birthDate, setBirthDate] = useState('');
@@ -62,6 +63,7 @@ export function MemberFormModal({
       setTitle(editingAthlete.title);
       setCoachTitle(editingAthlete.coachTitle ?? '');
       setArbiterTitle(editingAthlete.arbiterTitle ?? '');
+      setCommitteeRole(editingAthlete.committeeRole ?? '');
       setCategory(editingAthlete.category);
       setGender(editingAthlete.gender);
       setBirthDate(editingAthlete.birthDate ?? '');
@@ -85,6 +87,7 @@ export function MemberFormModal({
       setTitle('Non-Gelar');
       setCoachTitle('');
       setArbiterTitle('');
+      setCommitteeRole('');
       setCategory('Senior Putra');
       setGender('Putra');
       setBirthDate('');
@@ -180,12 +183,15 @@ export function MemberFormModal({
           : district
         : '-';
 
+    const trimmedCommitteeRole = committeeRole.trim();
+
     const payload: Athlete = {
       id: editingAthlete?.id ?? `ath-${Date.now()}`,
       fullName: trimmedName,
       title,
       ...(coachTitle ? { coachTitle } : {}),
       ...(arbiterTitle ? { arbiterTitle } : {}),
+      ...(trimmedCommitteeRole ? { committeeRole: trimmedCommitteeRole } : {}),
       category,
       gender,
       ...(trimmedBirthDate ? { birthDate: trimmedBirthDate } : {}),
@@ -542,6 +548,24 @@ export function MemberFormModal({
                 value={club}
                 onChange={(e) => setClub(e.target.value)}
                 placeholder="Contoh: Semanggi Chess Club atau - jika perorangan"
+                className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="member-committee-role"
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Jabatan Pengurus PERCASI (Opsional)
+              </label>
+              <input
+                id="member-committee-role"
+                type="text"
+                maxLength={160}
+                value={committeeRole}
+                onChange={(e) => setCommitteeRole(e.target.value)}
+                placeholder="Contoh: Ketua PERCASI Kota Batam, Wakil Sekretaris 1 PERCASI Kota Batam"
                 className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
               />
             </div>

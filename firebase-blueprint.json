@@ -113,6 +113,11 @@
           "type": "string",
           "enum": ["Atlet", "Aktif", "Pembinaan Daerah"]
         },
+        "committeeRole": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Jabatan kepengurusan PERCASI Kota Batam apabila atlet sekaligus pengurus"
+        },
         "tournamentHistory": {
           "type": "array",
           "description": "Riwayat turnamen federasi atlet (maksimal 100 entri)"

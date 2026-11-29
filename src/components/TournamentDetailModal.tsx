@@ -408,7 +408,7 @@ export function TournamentDetailModal({
                               Pts.
                             </th>
                             <th scope="col" className="w-12 px-2.5 py-2.5 text-center whitespace-nowrap">
-                              {hasResCol ? 'Res.' : 'DE'}
+                              {hasResCol ? 'Res' : 'DE'}
                             </th>
                             <th scope="col" className="w-14 px-2.5 py-2.5 text-center whitespace-nowrap">
                               BH

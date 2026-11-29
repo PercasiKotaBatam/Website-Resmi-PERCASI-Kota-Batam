@@ -4,10 +4,13 @@ import * as XLSX from 'xlsx';
 import {
   ARBITER_TITLE_OPTIONS,
   buildAthleteDetailProfile,
+  buildAthleteHash,
+  buildAthleteShareUrl,
   buildInitialRankings,
   calculateAthleteAge,
   CITY_OPTIONS,
   COACH_TITLE_OPTIONS,
+  createAthleteSlug,
   evaluatePairingOutcome,
   filterAthletes,
   filterPairingsByRound,
@@ -19,19 +22,25 @@ import {
   generateSampleExcelBytes,
   generateSampleInitialRankingsExcelBytes,
   generateSamplePairingsExcelBytes,
+  generateThreeSheetTournamentExcelBytes,
   getAthleteCity,
   getInitials,
   getPlayerDisplayParts,
+  mergePairingAndResultSheets,
   mergeRoundPairings,
   normalizeAthleteName,
   parseInitialRankingsCsv,
   parseInitialRankingsExcelBuffer,
   parsePairingsCsv,
   parsePairingsExcelBuffer,
+  parseRouteFromLocation,
   parseStandingsCsv,
   parseStandingsExcelBuffer,
   parseStandingsJson,
+  parseThreeSheetTournamentExcelBuffer,
   pickAuthoritativePortalData,
+  resolveAthleteCommitteeRole,
+  resolveAthleteIdentifierFromSlug,
   resolvePlayerMasterTitle,
   resolvePublicAssetUrl,
   sortInitialRankings,
@@ -133,8 +142,14 @@ test('parseStandingsCsv parses sample template and semicolon Swiss-Manager CSV',
   assert.equal(parsed.errors.length, 0);
   assert.equal(parsed.standings.length, 6);
   assert.equal(parsed.standings[0].name, 'Godfrid Harry Mollyson Siregar');
+  assert.equal(parsed.standings[0].sNo, 1);
+  assert.equal(parsed.standings[0].rating, 2243);
+  assert.equal(parsed.standings[0].fed, 'INA');
   assert.equal(parsed.standings[0].points, 6.5);
+  assert.equal(parsed.standings[0].res, 0);
   assert.equal(parsed.standings[0].buchholz, 31.5);
+  assert.equal(parsed.standings[0].sb, '31,5');
+  assert.equal(parsed.standings[0].ps, '27');
   assert.equal(parsed.standings[4].ratingChange, 6);
 
   const semiCsv = [
@@ -304,7 +319,9 @@ test('buildAthleteDetailProfile computes White, Black, and Total W/D/L stats acc
   assert.equal(suhandri.matches.every((m) => m.outcome !== 'Berlangsung'), true);
   assert.equal(suhandri.matches.some((m) => m.tournamentId === 'trn-rapid-walikota-2026'), false);
   assert.equal(suhandri.matches.every((m) => m.timeControlCategory === 'Catur Cepat'), true);
-  assert.equal(suhandri.registeredAthlete?.tournamentHistory[0]?.category, 'Catur Cepat');
+  assert.equal(suhandri.registeredAthlete?.tournamentHistory.length, 0);
+  assert.equal(suhandri.walkoverStats.total, 0);
+  assert.equal(suhandri.scheduledGames, 7);
 
   const godfrid = buildAthleteDetailProfile('Godfrid Harry Mollyson Siregar, NM', SEED_ATHLETES, SEED_TOURNAMENTS);
   assert.equal(godfrid.registeredAthlete?.id, 'ath-01');
@@ -788,7 +805,7 @@ test('pickAuthoritativePortalData ignores stale passive localStorage cache and h
 
   const newerPublished = {
     ...SEED_PORTAL_DATA,
-    updatedAt: '2026-11-28T10:00:00.000Z',
+    updatedAt: '2026-11-29T10:00:00.000Z',
     tournaments: [
       ...SEED_PORTAL_DATA.tournaments,
       {
@@ -810,7 +827,7 @@ test('pickAuthoritativePortalData ignores stale passive localStorage cache and h
 
   const newerLocalAdmin = {
     ...newerPublished,
-    updatedAt: '2026-11-29T10:00:00.000Z',
+    updatedAt: '2026-11-30T10:00:00.000Z',
     tournaments: [
       ...newerPublished.tournaments,
       {
@@ -1477,6 +1494,289 @@ test('Darwin Cup 2026 Klasemen Akhir matches 148-row Swiss-Manager table, parses
   assert.equal(parsed.standings[1]?.pointsDisplay, '4½');
   assert.equal(parsed.standings[1]?.ratingChange, -4);
 });
+
+test('generateSampleExcelBytes uses 12 Klasemen Akhir display columns and round-trips cleanly', () => {
+  const bytes = generateSampleExcelBytes();
+  const wb = XLSX.read(bytes, { type: 'array' });
+  assert.equal(wb.SheetNames[0], 'Klasemen Akhir');
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Klasemen Akhir']!, {
+    header: 1,
+    raw: true,
+    defval: '',
+  });
+  assert.deepEqual(rows[0], [
+    'Rank',
+    'S. No.',
+    'Name',
+    'Rating',
+    'FED',
+    'Club',
+    'Pts.',
+    'Res',
+    'BH',
+    'SB',
+    'PS',
+    'Rating +/-',
+  ]);
+
+  const parsed = parseStandingsExcelBuffer(bytes);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.standings.length, 6);
+  assert.equal(parsed.standings[0]?.sNo, 1);
+  assert.equal(parsed.standings[0]?.rating, 2243);
+  assert.equal(parsed.standings[0]?.fed, 'INA');
+  assert.equal(parsed.standings[0]?.club, 'Semanggi Chess Club');
+  assert.equal(parsed.standings[0]?.pointsDisplay, '6½');
+  assert.equal(parsed.standings[0]?.res, 0);
+  assert.equal(parsed.standings[0]?.sb, '31,50');
+  assert.equal(parsed.standings[0]?.ps, '27');
+  assert.equal(parsed.standings[0]?.ratingChange, 14);
+});
+
+test('generateThreeSheetTournamentExcelBytes and parseThreeSheetTournamentExcelBuffer handle Pairing Babak, Hasil Babak, and Klasemen Akhir', () => {
+  const templateBytes = generateThreeSheetTournamentExcelBytes();
+  const templateWb = XLSX.read(templateBytes, { type: 'array' });
+  assert.deepEqual(templateWb.SheetNames, [
+    'Pairing Babak',
+    'Hasil Babak',
+    'Klasemen Akhir',
+  ]);
+
+  const parsedTemplate = parseThreeSheetTournamentExcelBuffer(templateBytes);
+  assert.equal(parsedTemplate.errors.length, 0);
+  assert.deepEqual(parsedTemplate.missingSheets, []);
+  assert.equal(parsedTemplate.pairingCount, 3);
+  assert.equal(parsedTemplate.hasilCount, 3);
+  assert.equal(parsedTemplate.pairings.length, 3);
+  assert.equal(parsedTemplate.pairings[0]?.result, '1 - 0');
+  assert.equal(parsedTemplate.pairings[1]?.result, '½ - ½');
+  assert.equal(parsedTemplate.pairings[2]?.result, '1 - 0');
+  assert.equal(parsedTemplate.standings.length, 6);
+  assert.equal(parsedTemplate.standings[0]?.name, 'Godfrid Harry Mollyson Siregar');
+  assert.equal(parsedTemplate.standings[0]?.res, 0);
+
+  // parseStandingsExcelBuffer also picks Sheet3 "Klasemen Akhir" instead of Sheet2 "Hasil Babak"
+  const directStandings = parseStandingsExcelBuffer(templateBytes);
+  assert.equal(directStandings.errors.length, 0);
+  assert.equal(directStandings.standings.length, 6);
+
+  // Merge check when Sheet2 Hasil Babak adds another round & updates existing board
+  const merged = mergePairingAndResultSheets(
+    [
+      { round: 1, board: 1, whiteName: 'Pemain A', blackName: 'Pemain B', result: '*' },
+      { round: 2, board: 1, whiteName: 'Pemain C', blackName: 'Pemain D', result: '*' },
+    ],
+    [
+      { round: 1, board: 1, whiteName: 'Pemain A', blackName: 'Pemain B', result: '0 - 1', whitePoints: '0', blackPoints: '1' },
+      { round: 3, board: 1, whiteName: 'Pemain A', blackName: 'Pemain C', result: '½ - ½' },
+    ]
+  );
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0]?.result, '0 - 1');
+  assert.equal(merged[0]?.blackPoints, '1');
+  assert.equal(merged[1]?.result, '*');
+  assert.equal(merged[2]?.round, 3);
+
+  // Partial 3-sheet workbook (header-only Klasemen Akhir while Pairing Babak & Hasil Babak have data)
+  const partialWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    partialWb,
+    XLSX.utils.aoa_to_sheet([
+      ['Babak', 'Meja', 'Putih', 'Hitam'],
+      [1, 1, 'Jon Toni', 'Suhandri'],
+    ]),
+    'Pairing Babak'
+  );
+  XLSX.utils.book_append_sheet(
+    partialWb,
+    XLSX.utils.aoa_to_sheet([
+      ['Babak', 'Meja', 'Putih', 'Hasil', 'Hitam'],
+      [1, 1, 'Jon Toni', '1 - 0', 'Suhandri'],
+    ]),
+    'Hasil Babak'
+  );
+  XLSX.utils.book_append_sheet(
+    partialWb,
+    XLSX.utils.aoa_to_sheet([
+      ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
+    ]),
+    'Klasemen Akhir'
+  );
+  const partialBytes = XLSX.write(partialWb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  const parsedPartial = parseThreeSheetTournamentExcelBuffer(partialBytes);
+  assert.equal(parsedPartial.errors.length, 0);
+  assert.equal(parsedPartial.pairings.length, 1);
+  assert.equal(parsedPartial.pairings[0]?.result, '1 - 0');
+  assert.equal(parsedPartial.standings.length, 0);
+
+  // Invalid workbook missing required sheets reports descriptive error
+  const wrongWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wrongWb, XLSX.utils.aoa_to_sheet([['Rank', 'Name'], [1, 'Jon Toni']]), 'Sheet1');
+  const wrongBytes = XLSX.write(wrongWb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  const parsedWrong = parseThreeSheetTournamentExcelBuffer(wrongBytes);
+  assert.ok(parsedWrong.errors.length > 0);
+  assert.equal(parsedWrong.missingSheets.length, 3);
+});
+
+test('Athlete shareable URL slugs, hash parsing, and back-lookup handle names and duplicate disambiguation', () => {
+  assert.equal(createAthleteSlug('Niko Nixon Situmorang'), 'niko-nixon-situmorang');
+  assert.equal(createAthleteSlug('Godfrid Harry Mollyson Siregar, NM'), 'godfrid-harry-mollyson-siregar');
+  assert.equal(createAthleteSlug('William Weekhai'), 'william-weekhai');
+
+  const nikoAthlete = SEED_ATHLETES.find(
+    (a) => normalizeAthleteName(a.fullName) === 'niko nixon situmorang'
+  );
+  assert.ok(nikoAthlete);
+
+  assert.equal(buildAthleteHash(nikoAthlete.id, SEED_ATHLETES), '#atlet/niko-nixon-situmorang');
+  assert.equal(buildAthleteHash('William Weekhai', SEED_ATHLETES), '#atlet/william-weekhai');
+  assert.equal(
+    buildAthleteShareUrl(nikoAthlete.id, SEED_ATHLETES, 'https://percasikotabatam.github.io', '/'),
+    'https://percasikotabatam.github.io/#atlet/niko-nixon-situmorang'
+  );
+
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('niko-nixon-situmorang', SEED_ATHLETES),
+    nikoAthlete.id
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('godfrid-harry-mollyson-siregar', SEED_ATHLETES),
+    'ath-01'
+  );
+
+  assert.deepEqual(parseRouteFromLocation({ hash: '#atlet/niko-nixon-situmorang' }), {
+    section: 'keanggotaan',
+    athleteSlug: 'niko-nixon-situmorang',
+  });
+  assert.deepEqual(parseRouteFromLocation({ search: '?atlet=william-weekhai' }), {
+    section: 'keanggotaan',
+    athleteSlug: 'william-weekhai',
+  });
+  assert.deepEqual(parseRouteFromLocation({ hash: '#tentang' }), {
+    section: 'tentang',
+    athleteSlug: null,
+  });
+
+  // Duplicate-name disambiguation falls back to --id suffix
+  const dupAthletes: Athlete[] = [
+    { ...SAMPLE_ATHLETES[0]!, id: 'dup-1', fullName: 'Budi Santoso' },
+    { ...SAMPLE_ATHLETES[0]!, id: 'dup-2', fullName: 'Budi Santoso' },
+  ];
+  assert.equal(buildAthleteHash('dup-2', dupAthletes), '#atlet/budi-santoso--dup-2');
+  assert.equal(resolveAthleteIdentifierFromSlug('budi-santoso--dup-2', dupAthletes), 'dup-2');
+});
+
+test('Walkout / Forfeit games are separated from played-game stats on real and synthetic pairings', () => {
+  const pictor = buildAthleteDetailProfile('Pictor Saut Hasiholan', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(pictor.scheduledGames, 7);
+  assert.equal(pictor.totalStats.games, 1);
+  assert.equal(pictor.totalStats.wins, 0);
+  assert.equal(pictor.totalStats.draws, 1);
+  assert.equal(pictor.totalStats.losses, 0);
+  assert.equal(pictor.walkoverStats.total, 6);
+  assert.equal(pictor.walkoverStats.wins, 2);
+  assert.equal(pictor.walkoverStats.losses, 4);
+  assert.equal(pictor.matches.filter((m) => m.isForfeit).length, 6);
+  assert.equal(pictor.matches.filter((m) => !m.isForfeit).length, 1);
+
+  const lucious = buildAthleteDetailProfile('Lucious Edlin', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(lucious.walkoverStats.wins, 1);
+  assert.equal(lucious.totalStats.games, 6);
+  assert.equal(lucious.scheduledGames, 7);
+
+  const edison = buildAthleteDetailProfile('Edison Saragih', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(edison.walkoverStats.wins, 1);
+  assert.equal(edison.totalStats.games, 6);
+  assert.equal(edison.scheduledGames, 7);
+
+  // Synthetic edge notations (+ - -, - - +, 0F - 0F)
+  assert.deepEqual(evaluatePairingOutcome('+ - -', 'Putih'), { outcome: 'Menang', isForfeit: true });
+  assert.deepEqual(evaluatePairingOutcome('+ - -', 'Hitam'), { outcome: 'Kalah', isForfeit: true });
+  assert.deepEqual(evaluatePairingOutcome('- - +', 'Hitam'), { outcome: 'Menang', isForfeit: true });
+});
+
+test('Nonexistent Kejurkot Catur Kota Batam 2026 history is removed from seeds and stripped during migration', () => {
+  SEED_ATHLETES.forEach((athlete) => {
+    const hasKejurkot = athlete.tournamentHistory.some((h) =>
+      /kejurkot\s+catur\s+kota\s+batam\s+2026/i.test(h.tournamentName)
+    );
+    assert.equal(hasKejurkot, false, `Unexpected Kejurkot 2026 record on ${athlete.fullName}`);
+  });
+
+  const stalePortal = {
+    ...SEED_PORTAL_DATA,
+    athletes: SEED_ATHLETES.map((a) =>
+      a.id === 'ath-01'
+        ? {
+            ...a,
+            tournamentHistory: [
+              {
+                tournamentName: 'Kejurkot Catur Kota Batam 2026',
+                date: '14–16 Nov 2026',
+                category: 'Catur Cepat',
+                rank: 1,
+                points: 5.5,
+                totalRounds: 7,
+                ratingChange: 12,
+              },
+            ],
+          }
+        : a
+    ),
+  };
+
+  const migrated = migratePortalData(stalePortal);
+  const migratedAth01 = migrated.athletes.find((a) => a.id === 'ath-01');
+  assert.equal(migratedAth01?.tournamentHistory.length, 0);
+});
+
+test('Official SK 2026-2030 Pengurus roles are attached to athletes and searchable while non-Kombes player is excluded', () => {
+  const niko = buildAthleteDetailProfile('Niko Nixon Situmorang', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(niko.committeeRole, 'Ketua PERCASI Kota Batam');
+  const nikoAthId = niko.registeredAthlete!.id;
+
+  const william = buildAthleteDetailProfile('William Weekhai', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.ok(william.registeredAthlete);
+  assert.equal(william.committeeRole, 'Wakil Sekretaris 1 PERCASI Kota Batam');
+  assert.equal(william.title, 'AIM');
+  assert.equal(william.coachTitle, 'DI');
+  assert.equal(william.arbiterTitle, 'WNP');
+
+  const suhandri = buildAthleteDetailProfile('ath-04', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(suhandri.committeeRole, 'Dewan Penasehat PERCASI Kota Batam');
+
+  const junny = buildAthleteDetailProfile('ath-07', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(junny.committeeRole, 'Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam');
+
+  const aldriyanto = buildAthleteDetailProfile('ath-08', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(aldriyanto.committeeRole, 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam');
+
+  // Bare player "Muhammad Zakir" without "Kombes Pol Drg." must NOT be tagged as Dewan Penasehat
+  assert.equal(resolveAthleteCommitteeRole('Muhammad Zakir'), undefined);
+  assert.equal(
+    resolveAthleteCommitteeRole('Kombes Pol Drg. Muhammad Zakir'),
+    'Dewan Penasehat PERCASI Kota Batam'
+  );
+
+  // Admin custom role edit survives migratePortalData
+  const customEdited = {
+    ...SEED_PORTAL_DATA,
+    athletes: SEED_ATHLETES.map((a) =>
+      a.id === nikoAthId
+        ? { ...a, committeeRole: 'Ketua Umum PERCASI Kota Batam' }
+        : a
+    ),
+  };
+  const migrated = migratePortalData(customEdited);
+  const migratedNiko = migrated.athletes.find((a) => a.id === nikoAthId);
+  assert.equal(migratedNiko?.committeeRole, 'Ketua Umum PERCASI Kota Batam');
+
+  // filterAthletes query matches committeeRole
+  const ketumResults = filterAthletes(SEED_ATHLETES, { query: 'Wakil Sekretaris 1' });
+  assert.equal(ketumResults.some((a) => normalizeAthleteName(a.fullName) === 'william weekhai'), true);
+});
+
+
 
 
 

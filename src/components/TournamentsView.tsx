@@ -1,4 +1,4 @@
-import { ArrowRight, Calendar, FileSpreadsheet, MapPin, Pencil, Search, UserCheck } from 'lucide-react';
+import { ArrowRight, Calendar, FileSpreadsheet, MapPin, Pencil, Search, Upload, UserCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Athlete, Tournament, TournamentStatus } from '../types/chess';
 import {
@@ -14,6 +14,7 @@ interface TournamentsViewProps {
   onSelectTournament: (tournament: Tournament) => void;
   onSelectAthlete: (athleteName: string) => void;
   onUploadTournament: () => void;
+  onOpenCloudUpload: () => void;
   onEditTournament?: (tournament: Tournament) => void;
 }
 
@@ -31,6 +32,7 @@ export function TournamentsView({
   onSelectTournament,
   onSelectAthlete,
   onUploadTournament,
+  onOpenCloudUpload,
   onEditTournament,
 }: TournamentsViewProps) {
   const [query, setQuery] = useState('');
@@ -57,16 +59,27 @@ export function TournamentsView({
           </p>
         </div>
 
-        {isAdminMode && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={onUploadTournament}
+            onClick={onOpenCloudUpload}
             className="inline-flex h-11 items-center gap-2 rounded-md bg-[#0F2342] px-4 text-xs font-bold text-white transition-colors hover:bg-[#173360] whitespace-nowrap shrink-0"
           >
-            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-            <span>Upload Hasil Turnamen</span>
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            <span>Upload ke Website</span>
           </button>
-        )}
+
+          {isAdminMode && (
+            <button
+              type="button"
+              onClick={onUploadTournament}
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-[#0F2342] bg-white px-4 text-xs font-bold text-[#0F2342] transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              <span>Buat / Input Turnamen</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filter Bar */}

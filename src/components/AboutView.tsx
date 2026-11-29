@@ -1,5 +1,7 @@
 import { Building2, ExternalLink, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
-import { DISTRICT_OPTIONS } from '../utils/portalLogic';
+import { useMemo } from 'react';
+import type { Athlete } from '../types/chess';
+import { DISTRICT_OPTIONS, normalizeAthleteName } from '../utils/portalLogic';
 
 const ADVISORY_GROUPS = [
   {
@@ -67,7 +69,55 @@ const DIVISION_COORDINATORS = [
   },
 ];
 
-export function AboutView() {
+interface AboutViewProps {
+  athletes?: Athlete[];
+  onSelectAthlete?: (athlete: Athlete) => void;
+}
+
+function findMatchingCommitteeAthlete(
+  displayMember: string,
+  athleteLookup: Map<string, Athlete>
+): Athlete | undefined {
+  const beforeComma = displayMember.split(',')[0] ?? displayMember;
+  const cleaned = beforeComma
+    .replace(/^(letkol\s+laut)\s+/i, '')
+    .trim();
+  if (/^kombes\s+pol/i.test(cleaned)) {
+    return athleteLookup.get(normalizeAthleteName(cleaned));
+  }
+  return athleteLookup.get(normalizeAthleteName(cleaned));
+}
+
+export function AboutView({ athletes = [], onSelectAthlete }: AboutViewProps) {
+  const athleteLookup = useMemo(() => {
+    const map = new Map<string, Athlete>();
+    athletes.forEach((ath) => {
+      const key = normalizeAthleteName(ath.fullName);
+      if (key && !map.has(key)) {
+        map.set(key, ath);
+      }
+    });
+    return map;
+  }, [athletes]);
+
+  const renderLinkedName = (displayText: string, className = '') => {
+    const matched = onSelectAthlete
+      ? findMatchingCommitteeAthlete(displayText, athleteLookup)
+      : undefined;
+    if (!matched || !onSelectAthlete) {
+      return <span className={className}>{displayText}</span>;
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => onSelectAthlete(matched)}
+        className={`text-left hover:text-[#0F2342] hover:underline ${className}`}
+      >
+        {displayText}
+      </button>
+    );
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
       <div className="border-b border-slate-200 pb-6">
@@ -130,7 +180,9 @@ export function AboutView() {
                     <ul className="mt-2 space-y-1 text-xs font-semibold text-slate-800">
                       {group.members.map((member) => (
                         <li key={member} className="leading-relaxed">
-                          {member}
+                          {group.title === 'Pelindung'
+                            ? member
+                            : renderLinkedName(member)}
                         </li>
                       ))}
                     </ul>
@@ -152,7 +204,7 @@ export function AboutView() {
                         {item.role}
                       </span>
                       <span className="text-sm font-bold text-slate-900 sm:text-right">
-                        {item.name}
+                        {renderLinkedName(item.name, 'sm:text-right')}
                       </span>
                     </div>
                   ))}
@@ -175,7 +227,7 @@ export function AboutView() {
                       <ul className="mt-1.5 space-y-0.5 text-xs text-slate-700">
                         {item.members.map((member) => (
                           <li key={member} className="font-medium">
-                            {member}
+                            {renderLinkedName(member)}
                           </li>
                         ))}
                       </ul>

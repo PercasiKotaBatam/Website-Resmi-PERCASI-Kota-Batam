@@ -106,9 +106,18 @@ export function migratePortalData(data: PortalData): PortalData {
         ? '-'
         : rest.district;
 
+    const committeeRole = rest.committeeRole?.trim()
+      ? rest.committeeRole.trim()
+      : seedMatch?.committeeRole;
+    const coachTitle = rest.coachTitle ?? seedMatch?.coachTitle;
+    const arbiterTitle = rest.arbiterTitle ?? seedMatch?.arbiterTitle;
+
     dedupedAthletes.push({
       ...rest,
       fullName: stripTitleSuffix(rest.fullName),
+      ...(coachTitle ? { coachTitle } : {}),
+      ...(arbiterTitle ? { arbiterTitle } : {}),
+      ...(committeeRole ? { committeeRole } : {}),
       city: resolvedCity,
       district: resolvedDistrict,
       ratings: rest.ratings ?? { standard: 0, rapid: 0, blitz: 0 },
@@ -116,16 +125,13 @@ export function migratePortalData(data: PortalData): PortalData {
       tournamentHistory: (Array.isArray(rest.tournamentHistory)
         ? rest.tournamentHistory
         : []
-      )
-        .filter(
-          (rec) => rec.tournamentName !== 'Batam Rapid Open — Piala Wali Kota 2026'
-        )
-        .map((rec) =>
-          rec.tournamentName === 'Kejurkot Catur Kota Batam 2026' &&
-          rec.category === 'Standard'
-            ? { ...rec, category: 'Catur Cepat' }
-            : rec
-        ),
+      ).filter(
+        (rec) =>
+          rec.tournamentName !== 'Batam Rapid Open — Piala Wali Kota 2026' &&
+          !/^kejurkot\s+catur\s+kota\s+batam\s+2026$/i.test(
+            (rec.tournamentName || '').trim()
+          )
+      ),
     });
   });
 

@@ -1,4 +1,4 @@
-import { Menu, ShieldCheck, X } from 'lucide-react';
+import { Menu, ShieldCheck, Upload, X } from 'lucide-react';
 import { useState } from 'react';
 import type { NavSection } from '../types/chess';
 import { PercasiLogo } from './PercasiLogo';
@@ -8,6 +8,7 @@ interface HeaderProps {
   onNavigate: (section: NavSection) => void;
   isAdminMode: boolean;
   onToggleAdmin: () => void;
+  onOpenCloudUpload: () => void;
 }
 
 const NAV_ITEMS: { id: NavSection; label: string }[] = [
@@ -24,6 +25,7 @@ export function Header({
   onNavigate,
   isAdminMode,
   onToggleAdmin,
+  onOpenCloudUpload,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -76,7 +78,16 @@ export function Header({
           })}
         </nav>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenCloudUpload}
+            className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-md border border-[#0F2342] bg-white px-3 text-xs font-bold text-[#0F2342] transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F2342]"
+          >
+            <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Upload Excel</span>
+          </button>
+
           <button
             type="button"
             onClick={onToggleAdmin}
@@ -135,6 +146,17 @@ export function Header({
                 </a>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenCloudUpload();
+              }}
+              className="mt-2 inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#0F2342] bg-white px-3 text-xs font-bold text-[#0F2342] hover:bg-slate-100"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Upload Excel ke Website</span>
+            </button>
           </nav>
         </div>
       )}

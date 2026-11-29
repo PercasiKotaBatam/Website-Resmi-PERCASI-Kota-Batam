@@ -1,6 +1,6 @@
 {
-  "version": "3.0",
-  "updatedAt": "2026-11-28T09:00:00.000Z",
+  "version": "3.1",
+  "updatedAt": "2026-11-29T05:00:00.000Z",
   "athletes": [
     {
       "id": "ath-01",
@@ -19,17 +19,7 @@
       },
       "bio": "National Master dari Semanggi Chess Club, Kecamatan Sagulung dengan spesialisasi permainan catur cepat dan taktis. Pemuncak daftar peringkat Rapid dan Standard Pengkot PERCASI Kota Batam.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 1,
-          "points": 6.5,
-          "totalRounds": 7,
-          "ratingChange": 14
-        }
-      ]
+      "tournamentHistory": []
     },
     {
       "id": "ath-02",
@@ -48,22 +38,13 @@
       },
       "bio": "National Master senior asal Kecamatan Sekupang yang tangguh pada nomor catur klasik (Standard) dengan penguasaan teknik permainan akhir yang presisi.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 2,
-          "points": 6,
-          "totalRounds": 7,
-          "ratingChange": 10
-        }
-      ]
+      "tournamentHistory": []
     },
     {
       "id": "ath-03",
       "fullName": "Sahat Sitanggang",
       "title": "NM",
+      "coachTitle": "PNP",
       "category": "Senior Putra",
       "gender": "Putra",
       "birthYear": 1986,
@@ -75,24 +56,16 @@
         "rapid": 2033,
         "blitz": 2045
       },
-      "bio": "National Master asal Kecamatan Nongsa yang dikenal agresif di kontrol waktu Blitz dan Rapid serta aktif membina pecatur Kota Batam.",
+      "bio": "National Master asal Kecamatan Nongsa yang dikenal agresif di kontrol waktu Blitz dan Rapid serta menjabat Wakil Ketua 1 Pengkot PERCASI Kota Batam Periode 2026-2030.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 3,
-          "points": 5.5,
-          "totalRounds": 7,
-          "ratingChange": 8
-        }
-      ]
+      "committeeRole": "Wakil Ketua 1 PERCASI Kota Batam",
+      "tournamentHistory": []
     },
     {
       "id": "ath-04",
       "fullName": "Suhandri",
       "title": "MP",
+      "coachTitle": "PNP",
       "category": "Senior Putra",
       "gender": "Putra",
       "birthYear": 1992,
@@ -104,19 +77,10 @@
         "rapid": 1992,
         "blitz": 1992
       },
-      "bio": "PERCASI Master dari Kecamatan Nongsa dengan performa seimbang di seluruh kontrol waktu Standard, Rapid, dan Blitz.",
+      "bio": "PERCASI Master dan Pelatih Nasional Pratama (PNP) dari Kecamatan Nongsa dengan performa seimbang di seluruh kontrol waktu serta Anggota Dewan Penasehat PERCASI Kota Batam Periode 2026-2030.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 4,
-          "points": 5,
-          "totalRounds": 7,
-          "ratingChange": 5
-        }
-      ]
+      "committeeRole": "Dewan Penasehat PERCASI Kota Batam",
+      "tournamentHistory": []
     },
     {
       "id": "ath-05",
@@ -135,17 +99,7 @@
       },
       "bio": "Pecatur senior asal Kecamatan Sagulung yang konsisten bersaing di papan atas turnamen tingkat Kota Batam dan Kepulauan Riau.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 5,
-          "points": 4.5,
-          "totalRounds": 7,
-          "ratingChange": 6
-        }
-      ]
+      "tournamentHistory": []
     },
     {
       "id": "ath-06",
@@ -162,19 +116,10 @@
         "rapid": 1892,
         "blitz": 1881
       },
-      "bio": "Atlet senior Semanggi Chess Club, Kecamatan Sagulung dengan repertoar pembukaan solid dan daya juang tinggi di turnamen sistem Swiss.",
+      "bio": "Atlet senior Semanggi Chess Club, Kecamatan Sagulung serta Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam Periode 2026-2030.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 6,
-          "points": 4,
-          "totalRounds": 7,
-          "ratingChange": 4
-        }
-      ]
+      "committeeRole": "Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam",
+      "tournamentHistory": []
     },
     {
       "id": "ath-07",
@@ -191,24 +136,17 @@
         "rapid": 1880,
         "blitz": 1880
       },
-      "bio": "Pecatur putri senior dari Kecamatan Lubuk Baja yang aktif memperkuat tim catur Kota Batam dalam kejuaraan beregu maupun perorangan.",
+      "bio": "Pecatur putri senior dari Kecamatan Lubuk Baja serta Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam Periode 2026-2030.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 7,
-          "points": 3.5,
-          "totalRounds": 7,
-          "ratingChange": 7
-        }
-      ]
+      "committeeRole": "Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam",
+      "tournamentHistory": []
     },
     {
       "id": "ath-08",
       "fullName": "Aldriyanto Syarif",
       "title": "Non-Gelar",
+      "coachTitle": "PNP",
+      "arbiterTitle": "WNM",
       "category": "Senior Putra",
       "gender": "Putra",
       "birthYear": 1997,
@@ -220,19 +158,10 @@
         "rapid": 1880,
         "blitz": 1880
       },
-      "bio": "Pecatur aktif Semanggi Chess Club asal Kecamatan Batu Aji dengan kekuatan menonjol pada nomor catur cepat Rapid dan Blitz.",
+      "bio": "Pecatur aktif Semanggi Chess Club, Pelatih Nasional Pratama (PNP), dan Wasit Nasional Madya (WNM) yang menjabat Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam Periode 2026-2030.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 8,
-          "points": 3.5,
-          "totalRounds": 7,
-          "ratingChange": 3
-        }
-      ]
+      "committeeRole": "Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam",
+      "tournamentHistory": []
     },
     {
       "id": "ath-09",
@@ -251,17 +180,219 @@
       },
       "bio": "Atlet putri asal Kecamatan Batam Kota yang aktif mengikuti turnamen resmi Pengkot PERCASI Kota Batam.",
       "federationStatus": "Atlet",
-      "tournamentHistory": [
-        {
-          "tournamentName": "Kejurkot Catur Kota Batam 2026",
-          "date": "14–17 Nov 2026",
-          "category": "Catur Cepat",
-          "rank": 9,
-          "points": 3,
-          "totalRounds": 7,
-          "ratingChange": 12
-        }
-      ]
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-ws1",
+      "fullName": "William Weekhai",
+      "title": "AIM",
+      "coachTitle": "DI",
+      "arbiterTitle": "WNP",
+      "category": "Senior Putra",
+      "gender": "Putra",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus PERCASI Kota Batam Periode 2026-2030 (Wakil Sekretaris 1), penyandang gelar Arena International Master (AIM), Developmental Instructor (DI), dan Wasit Nasional Pratama (WNP).",
+      "federationStatus": "Atlet",
+      "committeeRole": "Wakil Sekretaris 1 PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-wk2",
+      "fullName": "Agusta Slamet",
+      "title": "Non-Gelar",
+      "category": "Senior Putra",
+      "gender": "Putra",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Wakil Ketua 2.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Wakil Ketua 2 PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-sek",
+      "fullName": "Muh Baihaqi",
+      "title": "Non-Gelar",
+      "category": "Senior Putra",
+      "gender": "Putra",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Sekretaris.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Sekretaris PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-ws2",
+      "fullName": "Yurika F. Angelia",
+      "title": "Non-Gelar",
+      "category": "Senior Putri",
+      "gender": "Putri",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Wakil Sekretaris.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Wakil Sekretaris PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-dis",
+      "fullName": "Pandapotan Panjaitan",
+      "title": "Non-Gelar",
+      "category": "Senior Putra",
+      "gender": "Putra",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Komisi Disiplin.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Koordinator Bidang Komisi Disiplin PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-wasit3",
+      "fullName": "Henny Ginting",
+      "title": "Non-Gelar",
+      "arbiterTitle": "WNP",
+      "category": "Senior Putri",
+      "gender": "Putri",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Wasit Nasional Pratama (WNP) sekaligus Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam Periode 2026-2030.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-humas",
+      "fullName": "Fahrizal",
+      "title": "Non-Gelar",
+      "category": "Senior Putra",
+      "gender": "Putra",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-binpres",
+      "fullName": "Fachrizal",
+      "title": "Non-Gelar",
+      "category": "Senior Putra",
+      "gender": "Putra",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Pembinaan dan Prestasi.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-kes1",
+      "fullName": "Atlantika",
+      "title": "Non-Gelar",
+      "category": "Senior Putri",
+      "gender": "Putri",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Kesehatan.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Koordinator Bidang Kesehatan PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-kes2",
+      "fullName": "Queen Agave Siregar",
+      "title": "Non-Gelar",
+      "category": "Senior Putri",
+      "gender": "Putri",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Kesehatan.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Koordinator Bidang Kesehatan PERCASI Kota Batam",
+      "tournamentHistory": []
+    },
+    {
+      "id": "ath-pengurus-sar3",
+      "fullName": "Mae Timbul",
+      "title": "Non-Gelar",
+      "category": "Senior Putra",
+      "gender": "Putra",
+      "club": "-",
+      "city": "Kota Batam",
+      "district": "Batam Kota",
+      "ratings": {
+        "standard": 0,
+        "rapid": 0,
+        "blitz": 0
+      },
+      "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Sarana Perlengkapan.",
+      "federationStatus": "Atlet",
+      "committeeRole": "Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam",
+      "tournamentHistory": []
     },
     {
       "id": "ath-fc-007",
@@ -477,7 +608,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Dewan Pertimbangan PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-089",
@@ -549,7 +681,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Ketua PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-073",
@@ -585,7 +718,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Dewan Pertimbangan PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-040",
@@ -657,7 +791,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Bendahara PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-036",
@@ -729,7 +864,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Ketua Harian PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-041",
@@ -855,7 +991,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Wakil Bendahara PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-081",
@@ -1071,7 +1208,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-026",
@@ -1179,7 +1317,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-086",
@@ -1611,7 +1750,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Firdaus Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Koordinator Bidang Hubungan Masyarakat PERCASI Kota Batam"
     },
     {
       "id": "ath-fc-056",
@@ -2727,7 +2867,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Darwin Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Dewan Penasehat PERCASI Kota Batam"
     },
     {
       "id": "ath-dc-072",
@@ -3177,7 +3318,9 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Darwin Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "arbiterTitle": "WNM",
+      "committeeRole": "Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam"
     },
     {
       "id": "ath-dc-107",
@@ -3375,7 +3518,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Darwin Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam"
     },
     {
       "id": "ath-dc-120",
@@ -3447,7 +3591,8 @@
       },
       "bio": "Atlet catur terdaftar Pengkot PERCASI Kota Batam (Peserta Darwin Cup 2026).",
       "federationStatus": "Atlet",
-      "tournamentHistory": []
+      "tournamentHistory": [],
+      "committeeRole": "Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam"
     },
     {
       "id": "ath-dc-124",

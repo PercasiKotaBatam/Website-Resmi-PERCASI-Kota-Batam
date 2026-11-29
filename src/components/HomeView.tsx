@@ -8,7 +8,11 @@ import type {
   RatingCategory,
   Tournament,
 } from '../types/chess';
-import { getAthleteCity, getTopAthletes } from '../utils/portalLogic';
+import {
+  getAthleteCity,
+  getTopAthletes,
+  resolveAthleteCommitteeRole,
+} from '../utils/portalLogic';
 import { AthleteAvatar } from './AthleteAvatar';
 import { TitleBadge, TournamentStatusText } from './TitleBadge';
 
@@ -60,12 +64,19 @@ export function HomeView({
     const q = quickQuery.trim().toLowerCase();
     if (!q) return null;
     const matchedAthletes = athletes
-      .filter((a) =>
-        [a.fullName, a.club, getAthleteCity(a), a.district !== '-' ? a.district : '']
+      .filter((a) => {
+        const role = resolveAthleteCommitteeRole(a.fullName, a.committeeRole) ?? '';
+        return [
+          a.fullName,
+          a.club,
+          getAthleteCity(a),
+          a.district !== '-' ? a.district : '',
+          role,
+        ]
           .join(' ')
           .toLowerCase()
-          .includes(q)
-      )
+          .includes(q);
+      })
       .slice(0, 4);
     const matchedTournaments = tournaments
       .filter((t) =>
@@ -447,7 +458,12 @@ export function HomeView({
               </div>
 
               <div className="divide-y divide-slate-100">
-                {topAthletes.map((athlete, idx) => (
+                {topAthletes.map((athlete, idx) => {
+                  const role = resolveAthleteCommitteeRole(
+                    athlete.fullName,
+                    athlete.committeeRole
+                  );
+                  return (
                   <button
                     key={athlete.id}
                     type="button"
@@ -471,6 +487,7 @@ export function HomeView({
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {role ? `${role} · ` : ''}
                           {athlete.club} ·{' '}
                           {athlete.district !== '-'
                             ? athlete.district
@@ -487,7 +504,8 @@ export function HomeView({
                       </p>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -570,7 +588,12 @@ export function HomeView({
               </div>
 
               <div className="divide-y divide-slate-100">
-                {topAthletes.map((athlete, idx) => (
+                {topAthletes.map((athlete, idx) => {
+                  const role = resolveAthleteCommitteeRole(
+                    athlete.fullName,
+                    athlete.committeeRole
+                  );
+                  return (
                   <button
                     key={athlete.id}
                     type="button"
@@ -594,6 +617,7 @@ export function HomeView({
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {role ? `${role} · ` : ''}
                           {athlete.club} ·{' '}
                           {athlete.district !== '-'
                             ? athlete.district
@@ -610,7 +634,8 @@ export function HomeView({
                       </p>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </section>

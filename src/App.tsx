@@ -5,6 +5,10 @@ import { AdminLoginModal } from './components/AdminLoginModal';
 import { AdminToolbar, type ProjectSyncStatus } from './components/AdminToolbar';
 import { AthleteDetailView } from './components/AthleteDetailView';
 import { BackupModal } from './components/BackupModal';
+import {
+  CloudExcelUploadModal,
+  type CloudExcelUploadPayload,
+} from './components/CloudExcelUploadModal';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -33,7 +37,12 @@ import {
   subscribeFirebaseAuthState,
 } from './utils/firebase';
 import {
+  buildAthleteHash,
+  mergeRoundPairings,
+  parseRouteFromLocation,
   pickAuthoritativePortalData,
+  resolveAthleteIdentifierFromSlug,
+  stripTitleSuffix,
   syncAthletesFromTournaments,
 } from './utils/portalLogic';
 import { isStaticAdminToken } from './utils/staticAdminAuth';
@@ -59,8 +68,23 @@ const SECTION_LABELS: Record<NavSection, string> = {
 };
 
 export default function App() {
-  const [portalData, setPortalData] = useState<PortalData>(() => loadPortalData());
-  const [activeSection, setActiveSection] = useState<NavSection>('beranda');
+  const initialDataRef = useRef<PortalData | null>(null);
+  if (initialDataRef.current === null) {
+    initialDataRef.current = loadPortalData();
+  }
+  const initialRouteRef = useRef<ReturnType<typeof parseRouteFromLocation> | null>(
+    null
+  );
+  if (initialRouteRef.current === null && typeof window !== 'undefined') {
+    initialRouteRef.current = parseRouteFromLocation(window.location);
+  }
+
+  const [portalData, setPortalData] = useState<PortalData>(
+    () => initialDataRef.current!
+  );
+  const [activeSection, setActiveSection] = useState<NavSection>(
+    () => initialRouteRef.current?.section ?? 'beranda'
+  );
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     try {
       return window.sessionStorage.getItem(ADMIN_SESSION_TOKEN_KEY);
@@ -80,7 +104,14 @@ export default function App() {
   const isCloudAdmin = Boolean(firebaseAdminUser);
   const isAdminMode = Boolean(adminToken || firebaseAdminUser);
 
-  const [selectedAthleteTarget, setSelectedAthleteTarget] = useState<string | null>(null);
+  const [selectedAthleteTarget, setSelectedAthleteTarget] = useState<string | null>(
+    () => {
+      const slug = initialRouteRef.current?.athleteSlug;
+      return slug
+        ? resolveAthleteIdentifierFromSlug(slug, initialDataRef.current!.athletes)
+        : null;
+    }
+  );
   const [athleteNavStack, setAthleteNavStack] = useState<string[]>([]);
   const [returnTournamentId, setReturnTournamentId] = useState<string | null>(null);
 
@@ -91,6 +122,7 @@ export default function App() {
   const [editingAthlete, setEditingAthlete] = useState<Athlete | null>(null);
   const [uploadTournamentOpen, setUploadTournamentOpen] = useState(false);
   const [editingTournament, setEditingTournament] = useState<Tournament | null>(null);
+  const [cloudUploadOpen, setCloudUploadOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
 
   // Restore server/local session token if present on refresh
@@ -136,6 +168,15 @@ export default function App() {
         migrate: migratePortalData,
       });
       setPortalData(authoritative);
+      const currentRoute = parseRouteFromLocation(window.location);
+      if (currentRoute.athleteSlug) {
+        setSelectedAthleteTarget(
+          resolveAthleteIdentifierFromSlug(
+            currentRoute.athleteSlug,
+            authoritative.athletes
+          )
+        );
+      }
     });
     return () => {
       cancelled = true;
@@ -160,6 +201,15 @@ export default function App() {
 
         savePortalData(migratedCloud, false);
         setPortalData(migratedCloud);
+        const currentRoute = parseRouteFromLocation(window.location);
+        if (currentRoute.athleteSlug) {
+          setSelectedAthleteTarget(
+            resolveAthleteIdentifierFromSlug(
+              currentRoute.athleteSlug,
+              migratedCloud.athletes
+            )
+          );
+        }
         setSelectedTournament((prev) =>
           prev
             ? migratedCloud.tournaments.find((t) => t.id === prev.id) ?? prev
@@ -232,6 +282,52 @@ export default function App() {
     });
     return unsubscribe;
   }, []);
+
+  // Sync browser Back / Forward / direct hash changes
+  useEffect(() => {
+    const applyRouteFromBrowser = () => {
+      const route = parseRouteFromLocation(window.location);
+      if (route.athleteSlug) {
+        setSelectedTournament(null);
+        setSelectedAthleteTarget(
+          resolveAthleteIdentifierFromSlug(
+            route.athleteSlug,
+            portalDataRef.current.athletes
+          )
+        );
+        setActiveSection('keanggotaan');
+      } else {
+        setSelectedAthleteTarget(null);
+        setAthleteNavStack([]);
+        setReturnTournamentId(null);
+        setActiveSection(route.section);
+      }
+    };
+    window.addEventListener('hashchange', applyRouteFromBrowser);
+    window.addEventListener('popstate', applyRouteFromBrowser);
+    return () => {
+      window.removeEventListener('hashchange', applyRouteFromBrowser);
+      window.removeEventListener('popstate', applyRouteFromBrowser);
+    };
+  }, []);
+
+  // Keep page document title synchronized with current view / athlete profile
+  useEffect(() => {
+    if (selectedAthleteTarget) {
+      const matched = portalData.athletes.find(
+        (a) => a.id === selectedAthleteTarget
+      );
+      const label = matched?.fullName ?? stripTitleSuffix(selectedAthleteTarget);
+      document.title = `${label} · PERCASI Kota Batam`;
+    } else if (selectedTournament) {
+      document.title = `${selectedTournament.name} · PERCASI Kota Batam`;
+    } else {
+      document.title =
+        activeSection === 'beranda'
+          ? 'PERCASI Kota Batam · Portal Resmi Pengkot Batam'
+          : `${SECTION_LABELS[activeSection]} · PERCASI Kota Batam`;
+    }
+  }, [selectedAthleteTarget, selectedTournament, activeSection, portalData.athletes]);
 
   const formatCloudSyncError = (err: unknown): string => {
     if (err instanceof Error) {
@@ -310,12 +406,20 @@ export default function App() {
       });
   };
 
+  const pushBrowserHash = (nextHash: string) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
+  };
+
   const handleNavigate = (section: NavSection) => {
     setSelectedAthleteTarget(null);
     setAthleteNavStack([]);
     setReturnTournamentId(null);
     setSelectedTournament(null);
     setActiveSection(section);
+    pushBrowserHash(`#${section}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -332,6 +436,7 @@ export default function App() {
       setReturnTournamentId(null);
     }
     setSelectedAthleteTarget(identifier);
+    pushBrowserHash(buildAthleteHash(identifier, portalDataRef.current.athletes));
     window.scrollTo({ top: 0 });
   };
 
@@ -340,6 +445,9 @@ export default function App() {
       const prevAthlete = athleteNavStack[athleteNavStack.length - 1];
       setAthleteNavStack((prev) => prev.slice(0, -1));
       setSelectedAthleteTarget(prevAthlete);
+      pushBrowserHash(
+        buildAthleteHash(prevAthlete, portalDataRef.current.athletes)
+      );
       window.scrollTo({ top: 0 });
       return;
     }
@@ -350,6 +458,9 @@ export default function App() {
         portalData.tournaments.find((t) => t.id === returnTournamentId) ?? null;
       setReturnTournamentId(null);
       setSelectedTournament(trn);
+      pushBrowserHash('#turnamen');
+    } else {
+      pushBrowserHash(`#${activeSection}`);
     }
     window.scrollTo({ top: 0 });
   };
@@ -361,6 +472,7 @@ export default function App() {
     setReturnTournamentId(null);
     setActiveSection('turnamen');
     setSelectedTournament(trn);
+    pushBrowserHash('#turnamen');
     window.scrollTo({ top: 0 });
   };
 
@@ -480,6 +592,7 @@ export default function App() {
     setReturnTournamentId(null);
     setActiveSection('turnamen');
     setSelectedTournament(tournament);
+    pushBrowserHash('#turnamen');
   };
 
   const handleUpdateTournamentInPlace = (tournament: Tournament) => {
@@ -493,6 +606,161 @@ export default function App() {
     };
     commitPortalChange(nextData);
     setSelectedTournament(tournament);
+  };
+
+  const handleCloudUploadCredentialVerified = (
+    token: string,
+    _username: string
+  ) => {
+    setAdminToken(token);
+    try {
+      window.sessionStorage.setItem(ADMIN_SESSION_TOKEN_KEY, token);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCloudAdminConnected = (user: User) => {
+    setFirebaseAdminUser(user);
+  };
+
+  const handleConfirmCloudUpload = async (
+    payload: CloudExcelUploadPayload
+  ): Promise<void> => {
+    const activeCloudUser = firebaseAdminUser;
+    if (!activeCloudUser) {
+      throw new Error(
+        'Sinkron Cloud belum aktif. Hubungkan akun Google Admin terlebih dahulu.'
+      );
+    }
+
+    const parsedMaxRound =
+      payload.parsed.detectedRounds.length > 0
+        ? Math.max(...payload.parsed.detectedRounds)
+        : 0;
+
+    let targetTournament: Tournament;
+    let nextTournaments: Tournament[];
+
+    if (payload.targetMode === 'existing') {
+      const existing = portalDataRef.current.tournaments.find(
+        (t) => t.id === payload.targetTournamentId
+      );
+      if (!existing) {
+        throw new Error('Turnamen tujuan tidak ditemukan.');
+      }
+
+      const nextPairings =
+        payload.parsed.pairings.length > 0
+          ? payload.replaceExistingPairings
+            ? payload.parsed.pairings
+            : mergeRoundPairings(
+                existing.pairings,
+                payload.parsed.pairings,
+                payload.parsed.detectedRounds
+              )
+          : existing.pairings;
+
+      const nextStandings =
+        payload.parsed.standings.length > 0
+          ? payload.parsed.standings
+          : existing.standings;
+
+      const nextParticipants =
+        nextStandings.length > 0
+          ? nextStandings.length
+          : Math.max(
+              existing.participantsCount,
+              existing.initialRankings?.length ?? 0
+            );
+
+      targetTournament = {
+        ...existing,
+        rounds: Math.max(existing.rounds || 1, parsedMaxRound),
+        participantsCount: nextParticipants,
+        standings: nextStandings,
+        pairings: nextPairings,
+      };
+      nextTournaments = portalDataRef.current.tournaments.map((t) =>
+        t.id === existing.id ? targetTournament : t
+      );
+    } else {
+      const meta = payload.newTournamentMeta;
+      if (!meta) {
+        throw new Error('Detail turnamen baru belum lengkap.');
+      }
+      const nextStandings = payload.parsed.standings;
+      const nextPairings = payload.parsed.pairings;
+      targetTournament = {
+        id: `trn-${Date.now()}`,
+        name: meta.name,
+        status: meta.status,
+        startDate: meta.startDate,
+        endDate: meta.endDate,
+        venue: meta.venue,
+        timeControlCategory: meta.timeControlCategory,
+        timeControlDetail: meta.timeControlDetail,
+        rounds: Math.max(meta.rounds, parsedMaxRound, 1),
+        chiefArbiter: meta.chiefArbiter,
+        organizer: 'Pengkot PERCASI Kota Batam',
+        participantsCount: nextStandings.length,
+        description:
+          meta.description ||
+          `Turnamen resmi ${meta.timeControlCategory} di ${meta.venue} di bawah pengawasan Wasit Utama ${meta.chiefArbiter}.`,
+        standings: nextStandings,
+        pairings: nextPairings,
+      };
+      nextTournaments = [targetTournament, ...portalDataRef.current.tournaments];
+    }
+
+    const nextData: PortalData = {
+      ...portalDataRef.current,
+      athletes: syncAthletesFromTournaments(
+        portalDataRef.current.athletes,
+        nextTournaments
+      ),
+      tournaments: nextTournaments,
+    };
+
+    const saved = savePortalData(
+      nextData,
+      true,
+      cloudSnapshotRef.current?.updatedAt
+    );
+    setPortalData(saved);
+    setSyncErrorMessage('');
+    setSyncStatus('cloud-syncing');
+
+    try {
+      await publishPortalDataToCloud(
+        saved,
+        cloudSnapshotRef.current,
+        activeCloudUser
+      );
+      cloudSnapshotRef.current = saved;
+      savePortalData(saved, false);
+      setSyncStatus('cloud-synced');
+    } catch (err) {
+      const message = formatCloudSyncError(err);
+      setSyncErrorMessage(message);
+      setSyncStatus('cloud-error');
+      throw new Error(message);
+    }
+
+    if (
+      adminToken &&
+      !isStaticAdminToken(adminToken) &&
+      !adminToken.startsWith('firebase:')
+    ) {
+      void syncPortalDataToServer(saved, adminToken);
+    }
+
+    setSelectedAthleteTarget(null);
+    setAthleteNavStack([]);
+    setReturnTournamentId(null);
+    setActiveSection('turnamen');
+    setSelectedTournament(targetTournament);
+    pushBrowserHash('#turnamen');
   };
 
   const handleRestoreData = (restored: PortalData) => {
@@ -541,6 +809,7 @@ export default function App() {
         onNavigate={handleNavigate}
         isAdminMode={isAdminMode}
         onToggleAdmin={handleToggleAdmin}
+        onOpenCloudUpload={() => setCloudUploadOpen(true)}
       />
 
       {isAdminMode && (
@@ -552,6 +821,7 @@ export default function App() {
           onForceCloudSync={handleForceCloudSync}
           onAddMember={handleOpenAddMember}
           onUploadTournament={handleOpenCreateTournament}
+          onOpenCloudUpload={() => setCloudUploadOpen(true)}
           onOpenBackup={() => setBackupOpen(true)}
           onExitAdmin={handleLogoutAdmin}
         />
@@ -609,6 +879,7 @@ export default function App() {
                 onSelectTournament={setSelectedTournament}
                 onSelectAthlete={(name) => handleOpenAthletePage(name)}
                 onUploadTournament={handleOpenCreateTournament}
+                onOpenCloudUpload={() => setCloudUploadOpen(true)}
                 onEditTournament={handleOpenEditTournament}
               />
             )}
@@ -620,7 +891,12 @@ export default function App() {
               />
             )}
 
-            {activeSection === 'tentang' && <AboutView />}
+            {activeSection === 'tentang' && (
+              <AboutView
+                athletes={portalData.athletes}
+                onSelectAthlete={(athlete) => handleOpenAthletePage(athlete.id)}
+              />
+            )}
           </>
         )}
       </main>
@@ -654,11 +930,24 @@ export default function App() {
       <UploadTournamentModal
         isOpen={uploadTournamentOpen}
         editingTournament={editingTournament}
+        athletes={portalData.athletes}
         onClose={() => {
           setUploadTournamentOpen(false);
           setEditingTournament(null);
         }}
         onSaveTournament={handleSaveTournament}
+      />
+
+      <CloudExcelUploadModal
+        isOpen={cloudUploadOpen}
+        tournaments={portalData.tournaments}
+        athletes={portalData.athletes}
+        isCloudAdmin={isCloudAdmin}
+        cloudAdminEmail={firebaseAdminUser?.email}
+        onClose={() => setCloudUploadOpen(false)}
+        onCredentialVerified={handleCloudUploadCredentialVerified}
+        onCloudConnected={handleCloudAdminConnected}
+        onConfirmUpload={handleConfirmCloudUpload}
       />
 
       <BackupModal

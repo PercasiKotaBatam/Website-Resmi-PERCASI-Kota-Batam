@@ -1,8 +1,19 @@
-import { ArrowLeft, Calendar, Edit3, MapPin, Trophy } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  Copy,
+  Edit3,
+  MapPin,
+  QrCode,
+  ShieldCheck,
+  Trophy,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Athlete } from '../types/chess';
 import {
   buildAthleteDetailProfile,
+  buildAthleteShareUrl,
   formatAthleteBirthDisplay,
   formatAthleteLocation,
   formatRatingDelta,
@@ -127,18 +138,65 @@ export function AthleteDetailView({
   onEditMember,
   onSelectTournament,
 }: AthleteDetailViewProps) {
-  const [colorFilter, setColorFilter] = useState<'Semua' | 'Putih' | 'Hitam'>('Semua');
+  const [matchFilter, setMatchFilter] = useState<
+    'Semua' | 'Dimainkan' | 'WO' | 'Putih' | 'Hitam'
+  >('Semua');
+  const [copiedLink, setCopiedLink] = useState(false);
+  const shareInputRef = useRef<HTMLInputElement | null>(null);
 
   const profile = useMemo(
     () => buildAthleteDetailProfile(athleteIdentifier, athletes, tournaments),
     [athleteIdentifier, athletes, tournaments]
   );
 
-  const filteredMatches = useMemo(() => {
-    if (colorFilter === 'Semua') return profile.matches;
-    return profile.matches.filter((m) => m.color === colorFilter);
-  }, [profile.matches, colorFilter]);
+  useEffect(() => {
+    setCopiedLink(false);
+    setMatchFilter('Semua');
+  }, [athleteIdentifier]);
 
+  const shareUrl = useMemo(
+    () =>
+      buildAthleteShareUrl(
+        profile.registeredAthlete?.id ?? profile.fullName,
+        athletes
+      ),
+    [profile.registeredAthlete?.id, profile.fullName, athletes]
+  );
+
+  const handleCopyShareUrl = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else if (shareInputRef.current) {
+        shareInputRef.current.focus();
+        shareInputRef.current.select();
+        document.execCommand('copy');
+      }
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      if (shareInputRef.current) {
+        shareInputRef.current.focus();
+        shareInputRef.current.select();
+      }
+    }
+  };
+
+  const filteredMatches = useMemo(() => {
+    if (matchFilter === 'Semua') return profile.matches;
+    if (matchFilter === 'Dimainkan') {
+      return profile.matches.filter((m) => !m.isForfeit);
+    }
+    if (matchFilter === 'WO') {
+      return profile.matches.filter((m) => m.isForfeit);
+    }
+    return profile.matches.filter((m) => m.color === matchFilter);
+  }, [profile.matches, matchFilter]);
+
+  const playedMatchesCount = useMemo(
+    () => profile.matches.filter((m) => !m.isForfeit).length,
+    [profile.matches]
+  );
   const whiteMatchesCount = useMemo(
     () => profile.matches.filter((m) => m.color === 'Putih').length,
     [profile.matches]
@@ -228,6 +286,19 @@ export function AthleteDetailView({
                 {profile.fullName}
               </h1>
 
+              {profile.committeeRole && (
+                <div
+                  data-testid="athlete-committee-role"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-[#0F2342]"
+                >
+                  <ShieldCheck
+                    className="h-3.5 w-3.5 shrink-0 text-amber-700"
+                    aria-hidden="true"
+                  />
+                  <span>{profile.committeeRole}</span>
+                </div>
+              )}
+
               <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
@@ -316,6 +387,48 @@ export function AthleteDetailView({
         <p className="mt-5 border-t border-slate-100 pt-4 text-sm leading-relaxed text-slate-600">
           {profile.bio}
         </p>
+
+        {/* Shareable Profile URL for Member Card & QR Code */}
+        <div
+          data-testid="athlete-qr-share-box"
+          className="mt-4 flex flex-col gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="min-w-0 flex-1">
+            <label
+              htmlFor="athlete-share-url"
+              className="flex items-center gap-1.5 text-xs font-bold text-[#0F2342]"
+            >
+              <QrCode className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+              <span>Tautan Halaman Atlet (QR Code &amp; Kartu Anggota)</span>
+            </label>
+            <input
+              id="athlete-share-url"
+              ref={shareInputRef}
+              type="text"
+              readOnly
+              value={shareUrl}
+              onClick={(e) => e.currentTarget.select()}
+              className="font-mono-tabular mt-1.5 h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-700 focus:border-[#0F2342] focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyShareUrl}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#0F2342] bg-white px-3.5 text-xs font-bold text-[#0F2342] transition-colors hover:bg-[#0F2342] hover:text-white whitespace-nowrap sm:mt-5"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Tautan Disalin</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Salin Link QR</span>
+              </>
+            )}
+          </button>
+        </div>
       </section>
 
       {/* Main Statistics: Total & Color Breakdown */}
@@ -328,8 +441,8 @@ export function AthleteDetailView({
             Statistik Pertandingan &amp; Performa Warna Buah
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Jumlah game yang dimainkan sebagai buah Putih maupun Hitam serta
-            rincian total menang, remis, dan kalah.
+            Menghitung partai yang benar-benar dimainkan sebagai buah Putih maupun
+            Hitam (partai Walkout / Forfeit dipisahkan pada panel tersendiri).
           </p>
         </div>
 
@@ -342,11 +455,17 @@ export function AthleteDetailView({
             <p className="text-xs font-semibold text-slate-500">
               Total Game Dimainkan
             </p>
-            <p className="font-mono-tabular mt-1.5 text-3xl font-extrabold text-[#0F2342]">
+            <p
+              data-testid="played-games-count"
+              className="font-mono-tabular mt-1.5 text-3xl font-extrabold text-[#0F2342]"
+            >
               {profile.totalStats.games}
             </p>
             <p className="font-mono-tabular mt-1 text-xs text-slate-500">
               Putih {profile.whiteStats.games} · Hitam {profile.blackStats.games}
+              {profile.walkoverStats.total > 0
+                ? ` · ${profile.scheduledGames} terjadwal`
+                : ''}
             </p>
           </div>
 
@@ -510,11 +629,75 @@ export function AthleteDetailView({
             </table>
           </div>
         </div>
+
+        {/* Separated Walkout / Forfeit (WO) Stats */}
+        <div
+          data-testid="walkover-stats-card"
+          className="rounded-lg border border-amber-200 bg-amber-50/40 p-5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#0F2342]">
+                Partai Tidak Dimainkan (Walkout / Forfeit)
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Kemenangan atau kekalahan tanpa pertandingan (WO / 1F - 0F / 0F - 1F / 0F - 0F)
+                dipisahkan dari statistik game yang dimainkan di atas.
+              </p>
+            </div>
+            <p className="font-mono-tabular text-xs font-semibold text-slate-600">
+              Dimainkan {profile.totalStats.games} · Tidak Dimainkan {profile.walkoverStats.total} · Total Pairing {profile.scheduledGames}
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 divide-y divide-amber-200/80 rounded-md border border-amber-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="p-4">
+              <p className="text-xs font-semibold text-slate-500">
+                Total Tidak Dimainkan (WO)
+              </p>
+              <p
+                data-testid="wo-total-count"
+                className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]"
+              >
+                {profile.walkoverStats.total}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {profile.walkoverStats.total === 0
+                  ? 'Semua partai dimainkan langsung'
+                  : 'Tidak dihitung sebagai partai dimainkan'}
+              </p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs font-semibold text-slate-500">Menang WO</p>
+              <p
+                data-testid="wo-wins-count"
+                className="font-mono-tabular mt-1 text-2xl font-extrabold text-emerald-700"
+              >
+                {profile.walkoverStats.wins}
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-[11px] text-slate-500">
+                Putih {profile.walkoverStats.whiteWins} · Hitam {profile.walkoverStats.blackWins}
+              </p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs font-semibold text-slate-500">Kalah / Forfeit WO</p>
+              <p
+                data-testid="wo-losses-count"
+                className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#B91C1C]"
+              >
+                {profile.walkoverStats.losses}
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-[11px] text-slate-500">
+                Putih {profile.walkoverStats.whiteLosses} · Hitam {profile.walkoverStats.blackLosses}
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Match-by-Match History */}
       <section aria-labelledby="athlete-matches-heading" className="space-y-4">
-        <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 lg:flex-row lg:items-end">
           <div>
             <h2
               id="athlete-matches-heading"
@@ -529,24 +712,26 @@ export function AthleteDetailView({
 
           <div
             role="tablist"
-            aria-label="Filter warna buah pertandingan"
-            className="inline-flex rounded-md bg-slate-100 p-1"
+            aria-label="Filter riwayat pertandingan"
+            className="inline-flex flex-wrap gap-1 rounded-md bg-slate-100 p-1"
           >
             {(
               [
                 { id: 'Semua', label: `Semua (${profile.matches.length})` },
+                { id: 'Dimainkan', label: `Dimainkan (${playedMatchesCount})` },
+                { id: 'WO', label: `WO / Forfeit (${profile.walkoverStats.total})` },
                 { id: 'Putih', label: `Putih (${whiteMatchesCount})` },
                 { id: 'Hitam', label: `Hitam (${blackMatchesCount})` },
               ] as const
             ).map((tab) => {
-              const active = colorFilter === tab.id;
+              const active = matchFilter === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setColorFilter(tab.id)}
+                  onClick={() => setMatchFilter(tab.id)}
                   className={`h-9 rounded px-3 text-xs font-bold whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-[#0F2342] text-white'
@@ -664,7 +849,7 @@ export function AthleteDetailView({
                           className={`px-4 py-3 text-right font-bold whitespace-nowrap ${outcomeColor}`}
                         >
                           {m.outcome}
-                          {m.isForfeit ? ' (WO)' : ''}
+                          {m.isForfeit ? ' (WO · Tidak Dimainkan)' : ''}
                         </td>
                       </tr>
                     );

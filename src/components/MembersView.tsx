@@ -21,6 +21,7 @@ import {
   formatAthleteBirthDisplay,
   formatAthleteLocation,
   getAthleteCity,
+  resolveAthleteCommitteeRole,
 } from '../utils/portalLogic';
 import { AthleteAvatar } from './AthleteAvatar';
 import { TitleBadge } from './TitleBadge';
@@ -348,6 +349,10 @@ export function MembersView({
               city: athleteCity,
               district: athlete.district,
             });
+            const resolvedCommitteeRole = resolveAthleteCommitteeRole(
+              athlete.fullName,
+              athlete.committeeRole
+            );
             return (
               <article
                 key={athlete.id}
@@ -388,6 +393,11 @@ export function MembersView({
                         {athlete.fullName}
                       </button>
                     </h2>
+                    {resolvedCommitteeRole && (
+                      <p className="mt-0.5 truncate text-xs font-semibold text-[#0F2342]">
+                        {resolvedCommitteeRole}
+                      </p>
+                    )}
                     <p className="mt-0.5 truncate text-xs text-slate-600">
                       <span className="font-medium text-slate-800">
                         {locationDisplay}

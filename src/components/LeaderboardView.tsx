@@ -5,6 +5,7 @@ import {
   CATEGORY_OPTIONS,
   filterAthletes,
   getAthleteCity,
+  resolveAthleteCommitteeRole,
   sortRatings,
   type RatingSortField,
   type SortDirection,
@@ -194,7 +195,12 @@ export function LeaderboardView({
                   </td>
                 </tr>
               ) : (
-                rankedAthletes.map((athlete, idx) => (
+                rankedAthletes.map((athlete, idx) => {
+                  const committeeRole = resolveAthleteCommitteeRole(
+                    athlete.fullName,
+                    athlete.committeeRole
+                  );
+                  return (
                   <tr
                     key={athlete.id}
                     className="transition-colors hover:bg-slate-50"
@@ -213,7 +219,14 @@ export function LeaderboardView({
                           photoUrl={athlete.photoUrl}
                           size="sm"
                         />
-                        <span>{athlete.fullName}</span>
+                        <div>
+                          <span className="block">{athlete.fullName}</span>
+                          {committeeRole && (
+                            <span className="block text-[11px] font-semibold text-[#0F2342]">
+                              {committeeRole}
+                            </span>
+                          )}
+                        </div>
                       </button>
                     </td>
                     <td className="px-4 py-3">
@@ -234,7 +247,8 @@ export function LeaderboardView({
                       {athlete.ratings[activeTab] > 0 ? athlete.ratings[activeTab] : '-'}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

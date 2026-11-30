@@ -14,7 +14,7 @@ import {
   SEED_PORTAL_DATA,
   SEED_TOURNAMENTS,
 } from '../data/seedData';
-import type { Athlete, InitialRankEntry, PortalData } from '../types/chess';
+import type { Athlete, HomePhoto, InitialRankEntry, PortalData } from '../types/chess';
 import {
   ALL_SUBCATEGORY_OPTIONS,
   CITY_OPTIONS,
@@ -57,6 +57,8 @@ const REMOVED_NEWS_IDS = new Set([
   'news-03',
   'news-04',
 ]);
+
+const LEGACY_PRE_SPLIT_VERSIONS = new Set(['1.0', '2.0', '3.0', '3.1']);
 
 const SEED_ATHLETE_BY_NAME = new Map<string, Athlete>(
   SEED_ATHLETES.map((a) => [normalizeAthleteName(a.fullName), a])
@@ -116,7 +118,8 @@ export function migratePortalData(data: PortalData): PortalData {
       : seedMatch?.committeeRole;
     const coachTitle = rest.coachTitle ?? seedMatch?.coachTitle;
     const arbiterTitle = rest.arbiterTitle ?? seedMatch?.arbiterTitle;
-    const isPreMembershipSplit = data.version !== '3.2';
+    const isPreMembershipSplit =
+      !data.version || LEGACY_PRE_SPLIT_VERSIONS.has(data.version);
     const resolvedStatus: Athlete['federationStatus'] =
       rest.federationStatus === 'Pengurus'
         ? 'Pengurus'
@@ -299,11 +302,38 @@ export function migratePortalData(data: PortalData): PortalData {
     migratedTournaments
   );
 
+  const normalizedHomePhotos: HomePhoto[] | undefined = Array.isArray(data.homePhotos)
+    ? data.homePhotos
+        .filter(
+          (item): item is HomePhoto =>
+            Boolean(
+              item &&
+                typeof item.id === 'string' &&
+                item.id.trim().length > 0 &&
+                typeof item.imageUrl === 'string' &&
+                item.imageUrl.trim().length > 0
+            )
+        )
+        .map((item, idx) => ({
+          id: item.id.trim(),
+          imageUrl: item.imageUrl,
+          caption: typeof item.caption === 'string' ? item.caption : '',
+          order: typeof item.order === 'number' && !Number.isNaN(item.order) ? item.order : idx,
+          createdAt:
+            typeof item.createdAt === 'string' && item.createdAt.trim()
+              ? item.createdAt
+              : new Date().toISOString(),
+        }))
+        .sort((a, b) => a.order - b.order)
+    : undefined;
+
   return {
     ...data,
+    version: SEED_PORTAL_DATA.version,
     athletes: syncedAthletes,
     tournaments: migratedTournaments,
     news: safeNews.filter((n) => !REMOVED_NEWS_IDS.has(n.id)),
+    ...(normalizedHomePhotos ? { homePhotos: normalizedHomePhotos } : {}),
   };
 }
 
@@ -369,6 +399,9 @@ export function savePortalData(
 
   const payload: PortalData = {
     ...data,
+    version: markLocalEdited
+      ? SEED_PORTAL_DATA.version
+      : data.version || SEED_PORTAL_DATA.version,
     updatedAt: nextUpdatedAt,
   };
   if (typeof window !== 'undefined') {
@@ -483,6 +516,24 @@ export async function compressImageToBase64(
     };
     reader.readAsDataURL(file);
   });
+}
+
+export async function compressHomePhotoToBase64(file: File): Promise<string> {
+  const attempts: [number, number][] = [
+    [1200, 0.82],
+    [960, 0.72],
+    [760, 0.62],
+    [580, 0.52],
+  ];
+  for (const [maxDim, quality] of attempts) {
+    const compressed = await compressImageToBase64(file, maxDim, quality);
+    if (compressed.length <= 320000) {
+      return compressed;
+    }
+  }
+  throw new Error(
+    'Ukuran gambar terlalu besar untuk disinkronkan ke Cloud. Pilih gambar dengan resolusi lebih kecil.'
+  );
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType: string): void {

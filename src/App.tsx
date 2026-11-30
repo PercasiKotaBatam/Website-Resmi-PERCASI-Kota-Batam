@@ -23,6 +23,7 @@ import { UploadTournamentModal } from './components/UploadTournamentModal';
 import { SEED_PORTAL_DATA } from './data/seedData';
 import type {
   Athlete,
+  HomePhoto,
   NavSection,
   NewsArticle,
   PortalData,
@@ -487,11 +488,21 @@ export default function App() {
   };
 
   const handleSaveMember = (athlete: Athlete, isEdit: boolean) => {
+    const base = portalDataRef.current;
     const nextData: PortalData = {
-      ...portalData,
+      ...base,
       athletes: isEdit
-        ? portalData.athletes.map((a) => (a.id === athlete.id ? athlete : a))
-        : [athlete, ...portalData.athletes],
+        ? base.athletes.map((a) => (a.id === athlete.id ? athlete : a))
+        : [athlete, ...base.athletes],
+    };
+    commitPortalChange(nextData);
+  };
+
+  const handleUpdateHomePhotos = (nextPhotos: HomePhoto[]) => {
+    const base = portalDataRef.current;
+    const nextData: PortalData = {
+      ...base,
+      homePhotos: nextPhotos,
     };
     commitPortalChange(nextData);
   };
@@ -847,6 +858,9 @@ export default function App() {
                 athletes={portalData.athletes}
                 tournaments={portalData.tournaments}
                 news={portalData.news}
+                homePhotos={portalData.homePhotos}
+                isAdminMode={isAdminMode}
+                onUpdateHomePhotos={handleUpdateHomePhotos}
                 onNavigate={handleNavigate}
                 onSelectAthlete={(athlete) => handleOpenAthletePage(athlete.id)}
                 onSelectTournament={setSelectedTournament}

@@ -1,8 +1,25 @@
-import { ArrowRight, Calendar, MapPin, Search, Trophy, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Calendar,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  MapPin,
+  RotateCcw,
+  Search,
+  Star,
+  Trash2,
+  Trophy,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import heroOfficialPhoto from '../assets/images/hero_percasi_batam_official.jpg';
 import type {
   Athlete,
+  HomePhoto,
   NavSection,
   NewsArticle,
   RatingCategory,
@@ -13,6 +30,7 @@ import {
   getTopAthletes,
   resolveAthleteCommitteeRole,
 } from '../utils/portalLogic';
+import { compressHomePhotoToBase64 } from '../utils/storage';
 import { AthleteAvatar } from './AthleteAvatar';
 import { TitleBadge, TournamentStatusText } from './TitleBadge';
 
@@ -20,6 +38,9 @@ interface HomeViewProps {
   athletes: Athlete[];
   tournaments: Tournament[];
   news: NewsArticle[];
+  homePhotos?: HomePhoto[];
+  isAdminMode?: boolean;
+  onUpdateHomePhotos?: (photos: HomePhoto[]) => void;
   onNavigate: (section: NavSection) => void;
   onSelectAthlete: (athlete: Athlete) => void;
   onSelectTournament: (tournament: Tournament) => void;
@@ -32,10 +53,15 @@ const RATING_TABS: { id: RatingCategory; label: string }[] = [
   { id: 'blitz', label: 'Blitz' },
 ];
 
+const DEFAULT_HERO_CAPTION = 'Arena Pertandingan Resmi Pengkot PERCASI Kota Batam';
+
 export function HomeView({
   athletes,
   tournaments,
   news,
+  homePhotos,
+  isAdminMode = false,
+  onUpdateHomePhotos,
   onNavigate,
   onSelectAthlete,
   onSelectTournament,
@@ -44,6 +70,179 @@ export function HomeView({
   const [quickQuery, setQuickQuery] = useState('');
   const [topTab, setTopTab] = useState<RatingCategory>('standard');
   const [heroImgError, setHeroImgError] = useState(false);
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [photoModalMode, setPhotoModalMode] = useState<'replace' | 'add'>('add');
+  const [editingPhotoId, setEditingPhotoId] = useState<string | null>(null);
+  const [draftImageUrl, setDraftImageUrl] = useState('');
+  const [draftCaption, setDraftCaption] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+
+  const orderedHomePhotos = useMemo(
+    () => (homePhotos ?? []).slice().sort((a, b) => a.order - b.order),
+    [homePhotos]
+  );
+
+  const heroSlides = useMemo<HomePhoto[]>(
+    () =>
+      orderedHomePhotos.length > 0
+        ? orderedHomePhotos
+        : [
+            {
+              id: 'default-hero',
+              imageUrl: heroOfficialPhoto,
+              caption: DEFAULT_HERO_CAPTION,
+              order: 0,
+              createdAt: '',
+            },
+          ],
+    [orderedHomePhotos]
+  );
+
+  const safeSlideIdx = activeSlideIdx < heroSlides.length ? activeSlideIdx : 0;
+  const activeSlide = heroSlides[safeSlideIdx] ?? heroSlides[0];
+
+  useEffect(() => {
+    setHeroImgError(false);
+  }, [activeSlide?.imageUrl]);
+
+  useEffect(() => {
+    if (!photoModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPhotoModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [photoModalOpen]);
+
+  const openReplacePhotoModal = (targetPhoto?: HomePhoto) => {
+    const target = targetPhoto ?? activeSlide;
+    setPhotoModalMode('replace');
+    setEditingPhotoId(
+      orderedHomePhotos.length > 0 && target?.id !== 'default-hero'
+        ? target.id
+        : null
+    );
+    setDraftImageUrl(
+      orderedHomePhotos.length > 0 && target?.id !== 'default-hero'
+        ? target.imageUrl
+        : ''
+    );
+    setDraftCaption(target?.caption || DEFAULT_HERO_CAPTION);
+    setPhotoError('');
+    setPhotoModalOpen(true);
+  };
+
+  const openAddPhotoModal = () => {
+    setPhotoModalMode('add');
+    setEditingPhotoId(null);
+    setDraftImageUrl('');
+    setDraftCaption('');
+    setPhotoError('');
+    setPhotoModalOpen(true);
+  };
+
+  const handlePhotoFileSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setPhotoError('');
+    try {
+      const compressed = await compressHomePhotoToBase64(file);
+      setDraftImageUrl(compressed);
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : 'Gagal memproses berkas foto.'
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleSaveHomePhotoModal = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateHomePhotos) return;
+    if (!draftImageUrl.trim()) {
+      setPhotoError('Silakan pilih berkas foto terlebih dahulu.');
+      return;
+    }
+    const cleanCaption =
+      draftCaption.trim().slice(0, 240) || DEFAULT_HERO_CAPTION;
+    const nowIso = new Date().toISOString();
+
+    if (photoModalMode === 'add') {
+      const newPhoto: HomePhoto = {
+        id: `photo-${Date.now()}`,
+        imageUrl: draftImageUrl,
+        caption: cleanCaption,
+        order: orderedHomePhotos.length,
+        createdAt: nowIso,
+      };
+      const next = [...orderedHomePhotos, newPhoto].map((p, idx) => ({
+        ...p,
+        order: idx,
+      }));
+      onUpdateHomePhotos(next);
+      setActiveSlideIdx(next.length - 1);
+      setPhotoModalOpen(false);
+      return;
+    }
+
+    if (editingPhotoId) {
+      const next = orderedHomePhotos.map((p) =>
+        p.id === editingPhotoId
+          ? { ...p, imageUrl: draftImageUrl, caption: cleanCaption }
+          : p
+      );
+      onUpdateHomePhotos(next);
+    } else {
+      const replacement: HomePhoto = {
+        id: 'hero-main',
+        imageUrl: draftImageUrl,
+        caption: cleanCaption,
+        order: 0,
+        createdAt: nowIso,
+      };
+      const next = [replacement, ...orderedHomePhotos].map((p, idx) => ({
+        ...p,
+        order: idx,
+      }));
+      onUpdateHomePhotos(next);
+      setActiveSlideIdx(0);
+    }
+    setPhotoModalOpen(false);
+  };
+
+  const handleDeleteHomePhoto = (photoId: string) => {
+    if (!onUpdateHomePhotos) return;
+    const next = orderedHomePhotos
+      .filter((p) => p.id !== photoId)
+      .map((p, idx) => ({ ...p, order: idx }));
+    onUpdateHomePhotos(next);
+    setActiveSlideIdx(0);
+  };
+
+  const handleSetPrimaryPhoto = (photoId: string) => {
+    if (!onUpdateHomePhotos) return;
+    const target = orderedHomePhotos.find((p) => p.id === photoId);
+    if (!target) return;
+    const reordered = [
+      target,
+      ...orderedHomePhotos.filter((p) => p.id !== photoId),
+    ].map((p, idx) => ({ ...p, order: idx }));
+    onUpdateHomePhotos(reordered);
+    setActiveSlideIdx(0);
+  };
+
+  const handleResetDefaultHero = () => {
+    if (!onUpdateHomePhotos) return;
+    onUpdateHomePhotos([]);
+    setActiveSlideIdx(0);
+  };
 
   const topAthletes = useMemo(
     () => getTopAthletes(athletes, topTab, 5),
@@ -270,11 +469,12 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="relative overflow-hidden rounded-lg border border-white/15 bg-[#09172E] lg:col-span-5">
-            {!heroImgError ? (
+          <div className="relative min-h-[260px] overflow-hidden rounded-lg border border-white/15 bg-[#09172E] lg:col-span-5">
+            {!heroImgError && activeSlide?.imageUrl ? (
               <img
-                src={heroOfficialPhoto}
-                alt="Suasana pertandingan resmi turnamen catur Pengkot PERCASI Kota Batam"
+                src={activeSlide.imageUrl}
+                alt={activeSlide.caption || DEFAULT_HERO_CAPTION}
+                referrerPolicy="no-referrer"
                 onError={() => setHeroImgError(true)}
                 className="h-64 w-full object-cover lg:h-full"
               />
@@ -286,10 +486,66 @@ export function HomeView({
                 </p>
               </div>
             )}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-4">
+
+            {isAdminMode && (
+              <div className="absolute top-3 right-3 z-20 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="home-replace-hero-btn"
+                  onClick={() => openReplacePhotoModal(activeSlide)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/25 bg-[#0F2342]/95 px-2.5 text-xs font-bold text-white shadow hover:bg-[#173360]"
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ganti Foto</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="home-add-photo-btn"
+                  onClick={openAddPhotoModal}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-300/40 bg-amber-400 px-2.5 text-xs font-bold text-[#0F2342] shadow hover:bg-amber-300"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tambah Foto</span>
+                </button>
+              </div>
+            )}
+
+            {heroSlides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Foto sebelumnya"
+                  onClick={() =>
+                    setActiveSlideIdx(
+                      (safeSlideIdx - 1 + heroSlides.length) % heroSlides.length
+                    )
+                  }
+                  className="absolute top-1/2 left-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Foto berikutnya"
+                  onClick={() =>
+                    setActiveSlideIdx((safeSlideIdx + 1) % heroSlides.length)
+                  }
+                  className="absolute top-1/2 right-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-4">
               <p className="text-xs font-medium text-slate-200">
-                Arena Pertandingan Resmi Pengkot PERCASI Kota Batam
+                {activeSlide?.caption || DEFAULT_HERO_CAPTION}
               </p>
+              {heroSlides.length > 1 && (
+                <span className="font-mono-tabular shrink-0 rounded bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white">
+                  {safeSlideIdx + 1} / {heroSlides.length}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -332,6 +588,142 @@ export function HomeView({
           </div>
         </div>
       </section>
+
+      {/* Galeri Foto Beranda / Kelola Foto Admin */}
+      {(isAdminMode || orderedHomePhotos.length > 1) && (
+        <section
+          aria-labelledby="home-gallery-heading"
+          data-testid="home-photo-gallery-section"
+          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <h2
+                id="home-gallery-heading"
+                className="text-xl font-bold tracking-tight text-[#0F2342]"
+              >
+                {isAdminMode
+                  ? 'Kelola Foto Halaman Utama'
+                  : 'Galeri Dokumentasi PERCASI Kota Batam'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {isAdminMode
+                  ? 'Ganti foto utama beranda atau tambahkan foto kegiatan baru. Perubahan tersimpan otomatis dan sinkron ke semua perangkat.'
+                  : 'Dokumentasi kegiatan dan kejuaraan resmi catur di Kota Batam.'}
+              </p>
+            </div>
+
+            {isAdminMode && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openReplacePhotoModal(heroSlides[0])}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ganti Foto Utama</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openAddPhotoModal}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#0F2342] px-3.5 text-xs font-bold text-white hover:bg-[#173360]"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>+ Tambah Foto</span>
+                </button>
+                {orderedHomePhotos.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResetDefaultHero}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Kembalikan Default</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {orderedHomePhotos.length === 0 ? (
+            <div className="mt-4 flex flex-col items-start justify-between gap-3 rounded-lg border border-dashed border-slate-300 bg-white p-5 sm:flex-row sm:items-center">
+              <div className="text-xs leading-relaxed text-slate-600">
+                <p className="font-bold text-slate-800">
+                  Saat ini menampilkan foto standar resmi beranda.
+                </p>
+                <p className="mt-0.5">
+                  Klik <strong>Ganti Foto Utama</strong> untuk mengganti foto hero
+                  atau <strong>+ Tambah Foto</strong> untuk menambahkan foto
+                  galeri ke halaman utama.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {orderedHomePhotos.map((photo, idx) => (
+                <article
+                  key={photo.id}
+                  data-testid="home-gallery-card"
+                  className="flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveSlideIdx(idx)}
+                    className="group relative aspect-[16/10] w-full overflow-hidden bg-slate-100 text-left"
+                  >
+                    <img
+                      src={photo.imageUrl}
+                      alt={photo.caption || DEFAULT_HERO_CAPTION}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                    />
+                    {idx === 0 && (
+                      <span className="absolute top-2.5 left-2.5 rounded bg-[#0F2342]/90 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+                        Foto Utama
+                      </span>
+                    )}
+                  </button>
+                  <div className="flex flex-1 flex-col justify-between p-3.5">
+                    <p className="text-xs font-medium leading-relaxed text-slate-700">
+                      {photo.caption || DEFAULT_HERO_CAPTION}
+                    </p>
+                    {isAdminMode && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetPrimaryPhoto(photo.id)}
+                            className="inline-flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Star className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                            <span>Jadikan Utama</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openReplacePhotoModal(photo)}
+                          className="inline-flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Camera className="h-3 w-3" aria-hidden="true" />
+                          <span>Ganti</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHomePhoto(photo.id)}
+                          className="inline-flex h-8 items-center gap-1 rounded border border-red-200 bg-red-50 px-2.5 text-[11px] font-semibold text-[#B91C1C] hover:bg-red-100"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          <span>Hapus</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Main Content: Top 5 Pecatur (+ Berita Terbaru when available) */}
       {news.length > 0 ? (
@@ -805,6 +1197,131 @@ export function HomeView({
             ))}
           </div>
         </section>
+      )}
+
+      {/* Modal Ganti / Tambah Foto Halaman Utama */}
+      {photoModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setPhotoModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="home-photo-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h3
+                id="home-photo-modal-title"
+                className="text-base font-extrabold text-[#0F2342]"
+              >
+                {photoModalMode === 'add'
+                  ? 'Tambah Foto Halaman Utama'
+                  : 'Ganti Foto Halaman Utama'}
+              </h3>
+              <button
+                type="button"
+                aria-label="Tutup dialog foto"
+                onClick={() => setPhotoModalOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveHomePhotoModal} className="space-y-4 p-5">
+              {photoError && (
+                <div
+                  role="alert"
+                  className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C]"
+                >
+                  {photoError}
+                </div>
+              )}
+
+              <div className="overflow-hidden rounded-md border border-slate-200 bg-slate-100">
+                {draftImageUrl ? (
+                  <img
+                    src={draftImageUrl}
+                    alt="Pratinjau foto halaman utama"
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 text-xs text-slate-500">
+                    <ImagePlus className="h-7 w-7 text-slate-400" aria-hidden="true" />
+                    <span>Belum ada foto dipilih</span>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="home-photo-file-input"
+                  className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {uploadingPhoto
+                      ? 'Mengompresi foto...'
+                      : draftImageUrl
+                        ? 'Pilih Foto Lain'
+                        : 'Pilih Foto dari Perangkat'}
+                  </span>
+                </label>
+                <input
+                  id="home-photo-file-input"
+                  data-testid="home-photo-file-input"
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoFileSelected}
+                  className="sr-only"
+                />
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Format JPG/PNG/WebP. Gambar otomatis dikompresi agar ringan dan
+                  dapat disinkronkan ke Cloud.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="home-photo-caption-input"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Keterangan Foto
+                </label>
+                <input
+                  id="home-photo-caption-input"
+                  type="text"
+                  maxLength={240}
+                  value={draftCaption}
+                  onChange={(e) => setDraftCaption(e.target.value)}
+                  placeholder="Contoh: Kejuaraan Catur Terbuka PERCASI Kota Batam 2026"
+                  className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setPhotoModalOpen(false)}
+                  className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={uploadingPhoto || !draftImageUrl}
+                  data-testid="home-photo-save-btn"
+                  className="inline-flex h-10 items-center rounded-md bg-[#0F2342] px-5 text-xs font-bold text-white hover:bg-[#173360] disabled:opacity-50"
+                >
+                  Simpan Foto
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

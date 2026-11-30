@@ -148,6 +148,17 @@ service cloud.firestore {
         && data.addedBy is string && data.addedBy == request.auth.uid && data.addedBy.size() <= 128;
     }
 
+    function isValidHomePhoto(data, photoId) {
+      return isValidId(photoId)
+        && data.keys().hasAll(['id', 'imageUrl', 'caption', 'order', 'createdAt'])
+        && data.keys().hasOnly(['id', 'imageUrl', 'caption', 'order', 'createdAt'])
+        && data.id is string && data.id == photoId && isValidId(data.id)
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 350000
+        && data.caption is string && data.caption.size() <= 240
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
     // Connection health-check doc
     match /test/connection {
       allow get: if true;
@@ -222,6 +233,18 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'addedAt', 'addedBy']);
       allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // Public home page photos (writable only by verified admin)
+    match /homePhotos/{photoId} {
+      allow get: if isValidId(photoId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidHomePhoto(incoming(), photoId);
+      allow update: if isAdmin()
+        && isValidHomePhoto(incoming(), photoId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['imageUrl', 'caption', 'order', 'createdAt']);
+      allow delete: if isAdmin() && isValidId(photoId);
     }
   }
 }

@@ -75,7 +75,7 @@ import {
   SEED_TOURNAMENTS,
 } from '../data/seedData';
 import { loadPortalData, migratePortalData, savePortalData } from './storage';
-import type { Athlete } from '../types/chess';
+import type { Athlete, PortalData } from '../types/chess';
 
 const SAMPLE_ATHLETES: Athlete[] = [
   {
@@ -1951,6 +1951,82 @@ test('Membership split (Pengurus vs Atlet) and cascading Athlete categories (Jun
     'Pengurus'
   );
 });
+
+test('Changing Pengurus (e.g. Yurika) to Atlet persists across savePortalData and migratePortalData even from v3.1 cloud/local state', () => {
+  // Start from legacy v3.1 cloud/local snapshot where Yurika (ath-pengurus-ws2) is Pengurus and Suhandri (ath-04) is Atlet
+  const cloudV31: PortalData = {
+    ...SEED_PORTAL_DATA,
+    version: '3.1',
+    athletes: SEED_ATHLETES.map((a) => ({ ...a })),
+  };
+
+  // Admin edits Yurika -> Atlet and Suhandri -> Pengurus and saves while base was v3.1
+  const editedAthletes = cloudV31.athletes.map((a) => {
+    if (a.id === 'ath-pengurus-ws2') {
+      return { ...a, federationStatus: 'Atlet' as const, category: 'Senior' as const };
+    }
+    if (a.id === 'ath-04') {
+      return { ...a, federationStatus: 'Pengurus' as const };
+    }
+    return a;
+  });
+
+  const saved = savePortalData({ ...cloudV31, athletes: editedAthletes }, true);
+  assert.equal(saved.version, SEED_PORTAL_DATA.version);
+
+  // Subsequent cloud/local migration must keep Yurika as Atlet and Suhandri as Pengurus
+  const rehydrated = migratePortalData(saved);
+  assert.equal(rehydrated.version, SEED_PORTAL_DATA.version);
+  assert.equal(
+    rehydrated.athletes.find((a) => a.id === 'ath-pengurus-ws2')?.federationStatus,
+    'Atlet'
+  );
+  assert.equal(
+    rehydrated.athletes.find((a) => a.id === 'ath-04')?.federationStatus,
+    'Pengurus'
+  );
+});
+
+test('validatePortalBackup and migratePortalData preserve and sort homePhotos', () => {
+  const backupPayload = JSON.stringify({
+    ...SEED_PORTAL_DATA,
+    homePhotos: [
+      {
+        id: 'photo-second',
+        imageUrl: 'data:image/jpeg;base64,abc',
+        caption: 'Foto Kedua',
+        order: 1,
+        createdAt: '2026-11-29T10:00:00.000Z',
+      },
+      {
+        id: 'hero-main',
+        imageUrl: 'data:image/jpeg;base64,xyz',
+        caption: 'Foto Utama',
+        order: 0,
+        createdAt: '2026-11-29T09:00:00.000Z',
+      },
+      {
+        id: 'broken-photo',
+        imageUrl: '',
+        caption: 'Invalid',
+        order: 2,
+        createdAt: '2026-11-29T11:00:00.000Z',
+      },
+    ],
+  });
+
+  const validation = validatePortalBackup(backupPayload);
+  assert.equal(validation.valid, true);
+  assert.equal(validation.data?.homePhotos?.length, 3);
+
+  const migrated = migratePortalData(validation.data!);
+  assert.equal(migrated.homePhotos?.length, 2);
+  assert.deepEqual(
+    migrated.homePhotos?.map((p) => p.id),
+    ['hero-main', 'photo-second']
+  );
+});
+
 
 
 

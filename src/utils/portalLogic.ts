@@ -2006,6 +2006,12 @@ export function validatePortalBackup(jsonText: string): BackupValidationResult {
         error: 'Struktur backup tidak lengkap: wajib memiliki daftar athletes, tournaments, dan news.',
       };
     }
+    const validHomePhotos = Array.isArray(candidate.homePhotos)
+      ? candidate.homePhotos.filter(
+          (p): p is NonNullable<PortalData['homePhotos']>[number] =>
+            Boolean(p && typeof p === 'object' && typeof p.id === 'string' && typeof p.imageUrl === 'string')
+        )
+      : undefined;
     return {
       valid: true,
       data: {
@@ -2017,6 +2023,7 @@ export function validatePortalBackup(jsonText: string): BackupValidationResult {
         athletes: candidate.athletes,
         tournaments: candidate.tournaments,
         news: candidate.news,
+        ...(validHomePhotos ? { homePhotos: validHomePhotos } : {}),
       },
     };
   } catch {

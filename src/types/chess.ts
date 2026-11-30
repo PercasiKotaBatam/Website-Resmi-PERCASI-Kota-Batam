@@ -212,10 +212,19 @@ export interface NewsArticle {
   featured?: boolean;
 }
 
+export interface HomePhoto {
+  id: string;
+  imageUrl: string;
+  caption: string;
+  order: number;
+  createdAt: string;
+}
+
 export interface PortalData {
   version: string;
   updatedAt: string;
   athletes: Athlete[];
   tournaments: Tournament[];
   news: NewsArticle[];
+  homePhotos?: HomePhoto[];
 }

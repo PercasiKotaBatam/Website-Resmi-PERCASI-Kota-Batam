@@ -23,7 +23,13 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { Athlete, NewsArticle, PortalData, Tournament } from '../types/chess';
+import type {
+  Athlete,
+  HomePhoto,
+  NewsArticle,
+  PortalData,
+  Tournament,
+} from '../types/chess';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'percasikotabatam01@gmail.com';
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
@@ -304,6 +310,18 @@ export function sanitizeNewsForFirestore(article: NewsArticle): NewsArticle {
   return stripUndefinedDeep(sanitized);
 }
 
+export function sanitizeHomePhotoForFirestore(photo: HomePhoto): HomePhoto {
+  const cleanId = sanitizeDocId(photo.id, 'hp');
+  const sanitized: HomePhoto = {
+    id: cleanId,
+    imageUrl: (photo.imageUrl ?? '').slice(0, 350000),
+    caption: (photo.caption ?? '').trim().slice(0, 240),
+    order: Math.min(1000, Math.max(0, Number(photo.order) || 0)),
+    createdAt: (photo.createdAt || new Date().toISOString()).trim().slice(0, 64),
+  };
+  return stripUndefinedDeep(sanitized);
+}
+
 export interface CloudPortalMetaDoc {
   version: string;
   updatedAt: string;
@@ -459,9 +477,19 @@ export async function fetchCloudPortalData(): Promise<PortalData | null> {
     handleFirestoreError(error, OperationType.LIST, 'news');
   }
 
+  let homePhotosSnap;
+  try {
+    homePhotosSnap = await getDocsFresh(collection(db, 'homePhotos'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'homePhotos');
+  }
+
   const athletes = athletesSnap.docs.map((d) => d.data() as Athlete);
   const tournaments = tournamentsSnap.docs.map((d) => d.data() as Tournament);
   const news = newsSnap.docs.map((d) => d.data() as NewsArticle);
+  const homePhotos = homePhotosSnap.docs
+    .map((d) => d.data() as HomePhoto)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
   return {
     version: meta.version || '2.0',
@@ -469,6 +497,7 @@ export async function fetchCloudPortalData(): Promise<PortalData | null> {
     athletes,
     tournaments,
     news,
+    ...(homePhotos.length > 0 ? { homePhotos } : {}),
   };
 }
 
@@ -517,7 +546,7 @@ export function subscribeCloudPortalData(
 
 interface BatchMutation {
   type: 'set' | 'delete';
-  collectionName: 'athletes' | 'tournaments' | 'news' | 'portalMeta';
+  collectionName: 'athletes' | 'tournaments' | 'news' | 'homePhotos' | 'portalMeta';
   id: string;
   payload?: unknown;
 }
@@ -636,6 +665,39 @@ export async function publishPortalDataToCloud(
       mutations.push({
         type: 'delete',
         collectionName: 'news',
+        id: cleanId,
+      });
+    }
+  });
+
+  const nextHomePhotos = (nextData.homePhotos ?? [])
+    .filter((p) => p.imageUrl && p.imageUrl.trim().length > 0)
+    .map(sanitizeHomePhotoForFirestore)
+    .filter((p) => p.imageUrl.length > 0);
+  const prevHomePhotosMap = new Map<string, string>();
+  (previousCloudData?.homePhotos ?? []).forEach((p) => {
+    const clean = sanitizeHomePhotoForFirestore(p);
+    prevHomePhotosMap.set(clean.id, JSON.stringify(clean));
+  });
+  const nextHomePhotoIds = new Set<string>();
+  nextHomePhotos.forEach((photo) => {
+    nextHomePhotoIds.add(photo.id);
+    const serialized = JSON.stringify(photo);
+    if (prevHomePhotosMap.get(photo.id) !== serialized) {
+      mutations.push({
+        type: 'set',
+        collectionName: 'homePhotos',
+        id: photo.id,
+        payload: photo,
+      });
+    }
+  });
+  (previousCloudData?.homePhotos ?? []).forEach((p) => {
+    const cleanId = sanitizeDocId(p.id, 'hp');
+    if (!nextHomePhotoIds.has(cleanId)) {
+      mutations.push({
+        type: 'delete',
+        collectionName: 'homePhotos',
         id: cleanId,
       });
     }

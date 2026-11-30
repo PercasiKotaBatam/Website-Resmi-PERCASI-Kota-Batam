@@ -70,7 +70,11 @@
         },
         "category": {
           "type": "string",
-          "enum": ["Senior Putra", "Senior Putri", "Junior U-18", "Junior U-14", "Veteran"]
+          "enum": ["Junior", "Senior", "Veteran", "Senior Putra", "Senior Putri", "Junior U-18", "Junior U-14"]
+        },
+        "subCategory": {
+          "type": "string",
+          "enum": ["KU-7", "KU-8", "KU-9", "KU-10", "KU-11", "KU-12", "KU-13", "KU-14", "KU-15", "KU-16", "KU-17", "KU-18", "KU-19", "KU-20", "V-50", "V-65", "V-75"]
         },
         "gender": {
           "type": "string",
@@ -111,7 +115,7 @@
         },
         "federationStatus": {
           "type": "string",
-          "enum": ["Atlet", "Aktif", "Pembinaan Daerah"]
+          "enum": ["Atlet", "Pengurus", "Aktif", "Pembinaan Daerah"]
         },
         "committeeRole": {
           "type": "string",

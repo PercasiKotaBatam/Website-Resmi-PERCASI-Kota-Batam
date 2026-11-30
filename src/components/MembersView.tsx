@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react';
 import type {
   ArbiterTitleCode,
   Athlete,
-  AthleteCategory,
+  AthleteCategoryGroup,
+  AthleteMembershipType,
+  AthleteSubCategory,
   BatamDistrict,
   CoachTitleCode,
   KepriCity,
@@ -11,14 +13,18 @@ import type {
 } from '../types/chess';
 import {
   ARBITER_TITLE_OPTIONS,
-  CATEGORY_OPTIONS,
+  CATEGORY_GROUP_OPTIONS,
   CITY_OPTIONS,
   COACH_TITLE_OPTIONS,
   DISTRICT_OPTIONS,
+  JUNIOR_SUBCATEGORY_OPTIONS,
+  MEMBERSHIP_TYPE_OPTIONS,
   TITLE_OPTIONS,
+  VETERAN_SUBCATEGORY_OPTIONS,
   calculateAthleteAge,
   filterAthletes,
   formatAthleteBirthDisplay,
+  formatAthleteCategoryLabel,
   formatAthleteLocation,
   getAthleteCity,
   resolveAthleteCommitteeRole,
@@ -41,32 +47,53 @@ export function MembersView({
   onAddMember,
   onEditMember,
 }: MembersViewProps) {
+  const [membershipFilter, setMembershipFilter] =
+    useState<AthleteMembershipType>('Atlet');
+  const [categoryGroupFilter, setCategoryGroupFilter] = useState<
+    AthleteCategoryGroup | 'Semua'
+  >('Semua');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<
+    AthleteSubCategory | 'Semua'
+  >('Semua');
   const [query, setQuery] = useState('');
   const [titleFilter, setTitleFilter] = useState<TitleCode | 'Semua'>('Semua');
   const [coachTitleFilter, setCoachTitleFilter] = useState<CoachTitleCode | 'Semua'>('Semua');
   const [arbiterTitleFilter, setArbiterTitleFilter] = useState<ArbiterTitleCode | 'Semua'>('Semua');
-  const [categoryFilter, setCategoryFilter] = useState<AthleteCategory | 'Semua'>('Semua');
   const [cityFilter, setCityFilter] = useState<KepriCity | 'Semua'>('Semua');
   const [districtFilter, setDistrictFilter] = useState<BatamDistrict | 'Semua'>('Semua');
+
+  const totalByMembership = useMemo(
+    () => filterAthletes(athletes, { membershipType: membershipFilter }).length,
+    [athletes, membershipFilter]
+  );
 
   const filteredAthletes = useMemo(
     () =>
       filterAthletes(athletes, {
         query,
+        membershipType: membershipFilter,
         title: titleFilter,
         coachTitle: coachTitleFilter,
         arbiterTitle: arbiterTitleFilter,
-        category: categoryFilter,
+        categoryGroup:
+          membershipFilter === 'Atlet' ? categoryGroupFilter : 'Semua',
+        subCategory:
+          membershipFilter === 'Atlet' &&
+          (categoryGroupFilter === 'Junior' || categoryGroupFilter === 'Veteran')
+            ? subCategoryFilter
+            : 'Semua',
         city: cityFilter,
         district: districtFilter,
       }),
     [
       athletes,
       query,
+      membershipFilter,
       titleFilter,
       coachTitleFilter,
       arbiterTitleFilter,
-      categoryFilter,
+      categoryGroupFilter,
+      subCategoryFilter,
       cityFilter,
       districtFilter,
     ]
@@ -77,16 +104,33 @@ export function MembersView({
     titleFilter !== 'Semua' ||
     coachTitleFilter !== 'Semua' ||
     arbiterTitleFilter !== 'Semua' ||
-    categoryFilter !== 'Semua' ||
+    (membershipFilter === 'Atlet' && categoryGroupFilter !== 'Semua') ||
+    subCategoryFilter !== 'Semua' ||
     cityFilter !== 'Semua' ||
     districtFilter !== 'Semua';
+
+  const handleMembershipChange = (nextType: AthleteMembershipType) => {
+    setMembershipFilter(nextType);
+    if (nextType === 'Pengurus') {
+      setCategoryGroupFilter('Semua');
+      setSubCategoryFilter('Semua');
+    }
+  };
+
+  const handleCategoryGroupChange = (
+    nextGroup: AthleteCategoryGroup | 'Semua'
+  ) => {
+    setCategoryGroupFilter(nextGroup);
+    setSubCategoryFilter('Semua');
+  };
 
   const resetFilters = () => {
     setQuery('');
     setTitleFilter('Semua');
     setCoachTitleFilter('Semua');
     setArbiterTitleFilter('Semua');
-    setCategoryFilter('Semua');
+    setCategoryGroupFilter('Semua');
+    setSubCategoryFilter('Semua');
     setCityFilter('Semua');
     setDistrictFilter('Semua');
   };
@@ -96,10 +140,10 @@ export function MembersView({
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
         <div>
           <p className="text-xs font-semibold tracking-wider text-[#B91C1C] uppercase">
-            Basis Data Resmi Atlet
+            Basis Data Resmi Federasi
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#0F2342] sm:text-3xl">
-            Keanggotaan &amp; Profil Atlet Kepulauan Riau
+            Keanggotaan &amp; Profil Anggota Kepulauan Riau
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
             Menampilkan{' '}
@@ -108,9 +152,11 @@ export function MembersView({
             </span>{' '}
             dari{' '}
             <span className="font-mono-tabular font-bold text-[#0F2342]">
-              {athletes.length}
+              {totalByMembership}
             </span>{' '}
-            atlet terdaftar di Provinsi Kepulauan Riau.
+            {membershipFilter === 'Pengurus'
+              ? 'pengurus terdaftar di Provinsi Kepulauan Riau.'
+              : 'atlet terdaftar di Provinsi Kepulauan Riau.'}
           </p>
         </div>
 
@@ -126,8 +172,145 @@ export function MembersView({
         )}
       </div>
 
+      {/* Cascading Membership Bar: Keanggotaan (Atlet / Pengurus) + Adjacent Categories */}
+      <div
+        data-testid="membership-filter-bar"
+        className="mt-6 flex flex-wrap items-center gap-4 rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <div>
+          <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+            Keanggotaan
+          </span>
+          <div
+            role="tablist"
+            aria-label="Jenis keanggotaan"
+            className="inline-flex rounded-md bg-slate-100 p-1"
+          >
+            {MEMBERSHIP_TYPE_OPTIONS.map((typeOption) => {
+              const active = membershipFilter === typeOption;
+              return (
+                <button
+                  key={typeOption}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleMembershipChange(typeOption)}
+                  className={`h-9 rounded px-4 text-xs font-bold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#0F2342] text-white'
+                      : 'text-slate-700 hover:text-[#0F2342]'
+                  }`}
+                >
+                  {typeOption}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {membershipFilter === 'Atlet' && (
+          <div data-testid="athlete-category-group-bar">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Kategori Atlet
+            </span>
+            <div
+              role="group"
+              aria-label="Kategori atlet"
+              className="inline-flex flex-wrap gap-1 rounded-md bg-slate-100 p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={categoryGroupFilter === 'Semua'}
+                onClick={() => handleCategoryGroupChange('Semua')}
+                className={`h-9 rounded px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+                  categoryGroupFilter === 'Semua'
+                    ? 'bg-[#0F2342] text-white'
+                    : 'text-slate-700 hover:text-[#0F2342]'
+                }`}
+              >
+                Semua
+              </button>
+              {CATEGORY_GROUP_OPTIONS.map((group) => {
+                const active = categoryGroupFilter === group;
+                return (
+                  <button
+                    key={group}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleCategoryGroupChange(group)}
+                    className={`h-9 rounded px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-[#0F2342] text-white'
+                        : 'text-slate-700 hover:text-[#0F2342]'
+                    }`}
+                  >
+                    {group}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {membershipFilter === 'Atlet' && categoryGroupFilter === 'Junior' && (
+          <div data-testid="junior-subcategory-bar" className="min-w-[170px]">
+            <label
+              htmlFor="filter-junior-ku"
+              className="mb-1.5 block text-xs font-semibold text-slate-700"
+            >
+              Kelompok Umur (Junior)
+            </label>
+            <select
+              id="filter-junior-ku"
+              value={subCategoryFilter}
+              onChange={(e) =>
+                setSubCategoryFilter(
+                  e.target.value as AthleteSubCategory | 'Semua'
+                )
+              }
+              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 focus:border-[#0F2342] focus:outline-none"
+            >
+              <option value="Semua">Semua KU</option>
+              {JUNIOR_SUBCATEGORY_OPTIONS.map((ku) => (
+                <option key={ku} value={ku}>
+                  {ku}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {membershipFilter === 'Atlet' && categoryGroupFilter === 'Veteran' && (
+          <div data-testid="veteran-subcategory-bar" className="min-w-[170px]">
+            <label
+              htmlFor="filter-veteran-age"
+              className="mb-1.5 block text-xs font-semibold text-slate-700"
+            >
+              Kelompok Veteran
+            </label>
+            <select
+              id="filter-veteran-age"
+              value={subCategoryFilter}
+              onChange={(e) =>
+                setSubCategoryFilter(
+                  e.target.value as AthleteSubCategory | 'Semua'
+                )
+              }
+              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 focus:border-[#0F2342] focus:outline-none"
+            >
+              <option value="Semua">Semua Veteran</option>
+              {VETERAN_SUBCATEGORY_OPTIONS.map((vCode) => (
+                <option key={vCode} value={vCode}>
+                  {vCode}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
       {/* Filter Bar */}
-      <div className="mt-6 grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2 lg:col-span-2">
           <label
             htmlFor="member-search"
@@ -198,30 +381,6 @@ export function MembersView({
             {DISTRICT_OPTIONS.map((d) => (
               <option key={d} value={d}>
                 {d}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="filter-category"
-            className="mb-1.5 block text-xs font-semibold text-slate-700"
-          >
-            Kategori
-          </label>
-          <select
-            id="filter-category"
-            value={categoryFilter}
-            onChange={(e) =>
-              setCategoryFilter(e.target.value as AthleteCategory | 'Semua')
-            }
-            className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0F2342] focus:outline-none"
-          >
-            <option value="Semua">Semua Kategori</option>
-            {CATEGORY_OPTIONS.map((c) => (
-              <option key={c} value={c}>
-                {c}
               </option>
             ))}
           </select>
@@ -311,29 +470,27 @@ export function MembersView({
         </div>
       )}
 
-      {/* Athletes Vertical List */}
+      {/* Athletes / Pengurus Vertical List */}
       {filteredAthletes.length === 0 ? (
         <div className="mt-8 rounded-lg border border-slate-200 bg-white p-12 text-center">
           <p className="text-base font-bold text-slate-900">
-            Tidak ada atlet yang sesuai dengan filter pencarian
+            Tidak ada {membershipFilter === 'Pengurus' ? 'pengurus' : 'atlet'} yang
+            sesuai dengan filter pencarian
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            Ubah kata kunci pencarian atau atur ulang pilihan filter kota, gelar,
-            kategori, dan kecamatan.
+            Ubah kata kunci pencarian atau atur ulang pilihan filter keanggotaan,
+            kota, gelar, dan kecamatan.
           </p>
           <button
             type="button"
             onClick={resetFilters}
             className="mt-4 inline-flex h-10 items-center rounded-md bg-[#0F2342] px-4 text-xs font-bold text-white hover:bg-[#173360]"
           >
-            Tampilkan Semua Atlet
+            Tampilkan Semua {membershipFilter}
           </button>
         </div>
       ) : (
-        <div
-          data-testid="members-list"
-          className="mt-6 space-y-3"
-        >
+        <div data-testid="members-list" className="mt-6 space-y-3">
           {filteredAthletes.map((athlete, idx) => {
             const birthDisplay = formatAthleteBirthDisplay(
               athlete.birthDate,
@@ -353,6 +510,9 @@ export function MembersView({
               athlete.fullName,
               athlete.committeeRole
             );
+            const isPengurusOnly = athlete.federationStatus === 'Pengurus';
+            const categoryLabel = formatAthleteCategoryLabel(athlete);
+
             return (
               <article
                 key={athlete.id}
@@ -377,12 +537,20 @@ export function MembersView({
                       {athlete.arbiterTitle && (
                         <TitleBadge title={athlete.arbiterTitle} variant="arbiter" />
                       )}
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                          isPengurusOnly
+                            ? 'border border-amber-200 bg-amber-50 text-amber-800'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
                         {athlete.federationStatus}
                       </span>
-                      <span className="text-xs text-slate-500">
-                        {athlete.category}
-                      </span>
+                      {!isPengurusOnly && (
+                        <span className="text-xs text-slate-500">
+                          {categoryLabel}
+                        </span>
+                      )}
                     </div>
                     <h2 className="mt-1 truncate text-base font-bold text-slate-900">
                       <button
@@ -435,33 +603,41 @@ export function MembersView({
                     </div>
                   </div>
 
-                  {/* Compact Ratings */}
-                  <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-md border border-slate-200 bg-slate-50 py-1.5 text-center sm:w-48">
-                    <div className="px-2">
-                      <p className="text-[10px] font-medium text-slate-500">
-                        STD
-                      </p>
-                      <p className="font-mono-tabular text-xs font-bold text-[#0F2342]">
-                        {athlete.ratings.standard > 0 ? athlete.ratings.standard : '-'}
-                      </p>
+                  {/* Compact Ratings (only shown for Atlet) */}
+                  {!isPengurusOnly && (
+                    <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-md border border-slate-200 bg-slate-50 py-1.5 text-center sm:w-48">
+                      <div className="px-2">
+                        <p className="text-[10px] font-medium text-slate-500">
+                          STD
+                        </p>
+                        <p className="font-mono-tabular text-xs font-bold text-[#0F2342]">
+                          {athlete.ratings.standard > 0
+                            ? athlete.ratings.standard
+                            : '-'}
+                        </p>
+                      </div>
+                      <div className="px-2">
+                        <p className="text-[10px] font-medium text-slate-500">
+                          RPD
+                        </p>
+                        <p className="font-mono-tabular text-xs font-bold text-[#0F2342]">
+                          {athlete.ratings.rapid > 0
+                            ? athlete.ratings.rapid
+                            : '-'}
+                        </p>
+                      </div>
+                      <div className="px-2">
+                        <p className="text-[10px] font-medium text-slate-500">
+                          BLZ
+                        </p>
+                        <p className="font-mono-tabular text-xs font-bold text-[#0F2342]">
+                          {athlete.ratings.blitz > 0
+                            ? athlete.ratings.blitz
+                            : '-'}
+                        </p>
+                      </div>
                     </div>
-                    <div className="px-2">
-                      <p className="text-[10px] font-medium text-slate-500">
-                        RPD
-                      </p>
-                      <p className="font-mono-tabular text-xs font-bold text-[#0F2342]">
-                        {athlete.ratings.rapid > 0 ? athlete.ratings.rapid : '-'}
-                      </p>
-                    </div>
-                    <div className="px-2">
-                      <p className="text-[10px] font-medium text-slate-500">
-                        BLZ
-                      </p>
-                      <p className="font-mono-tabular text-xs font-bold text-[#0F2342]">
-                        {athlete.ratings.blitz > 0 ? athlete.ratings.blitz : '-'}
-                      </p>
-                    </div>
-                  </div>
+                  )}
 
                   {/* Row Actions */}
                   <div className="flex items-center gap-2 sm:ml-auto lg:ml-0">

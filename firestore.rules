@@ -64,7 +64,7 @@ service cloud.firestore {
           'club', 'district', 'ratings', 'bio', 'federationStatus', 'tournamentHistory'
         ])
         && data.keys().hasOnly([
-          'id', 'fullName', 'title', 'coachTitle', 'arbiterTitle', 'category', 'gender',
+          'id', 'fullName', 'title', 'coachTitle', 'arbiterTitle', 'category', 'subCategory', 'gender',
           'birthDate', 'birthYear', 'club', 'city', 'district',
           'photoUrl', 'ratings', 'bio', 'federationStatus', 'committeeRole', 'tournamentHistory'
         ])
@@ -73,7 +73,8 @@ service cloud.firestore {
         && data.title in ['GM', 'IM', 'FM', 'WFM', 'NM', 'MP', 'AGM', 'AIM', 'AFM', 'ACM', 'Non-Gelar']
         && (!('coachTitle' in data) || data.coachTitle in ['FST', 'FT', 'FI', 'NI', 'DI', 'PN', 'PNM', 'PNP'])
         && (!('arbiterTitle' in data) || data.arbiterTitle in ['IA', 'FA', 'NA', 'WN', 'WNM', 'WNP'])
-        && data.category in ['Senior Putra', 'Senior Putri', 'Junior U-18', 'Junior U-14', 'Veteran']
+        && data.category in ['Junior', 'Senior', 'Veteran', 'Senior Putra', 'Senior Putri', 'Junior U-18', 'Junior U-14']
+        && (!('subCategory' in data) || data.subCategory in ['KU-7', 'KU-8', 'KU-9', 'KU-10', 'KU-11', 'KU-12', 'KU-13', 'KU-14', 'KU-15', 'KU-16', 'KU-17', 'KU-18', 'KU-19', 'KU-20', 'V-50', 'V-65', 'V-75'])
         && data.gender in ['Putra', 'Putri']
         && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 32))
         && (!('birthYear' in data) || (data.birthYear is number && data.birthYear >= 1900 && data.birthYear <= 2030))
@@ -83,7 +84,7 @@ service cloud.firestore {
         && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 350000))
         && isValidRatingsMap(data.ratings)
         && data.bio is string && data.bio.size() <= 2000
-        && data.federationStatus in ['Atlet', 'Aktif', 'Pembinaan Daerah']
+        && data.federationStatus in ['Atlet', 'Pengurus', 'Aktif', 'Pembinaan Daerah']
         && (!('committeeRole' in data) || (data.committeeRole is string && data.committeeRole.size() <= 160))
         && data.tournamentHistory is list && data.tournamentHistory.size() <= 100
         && (data.tournamentHistory.size() == 0 || data.tournamentHistory[0] is map);
@@ -172,7 +173,7 @@ service cloud.firestore {
         && isValidAthlete(incoming(), athleteId)
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'fullName', 'title', 'coachTitle', 'arbiterTitle', 'category', 'gender',
+          'fullName', 'title', 'coachTitle', 'arbiterTitle', 'category', 'subCategory', 'gender',
           'birthDate', 'birthYear', 'club', 'city', 'district',
           'photoUrl', 'ratings', 'bio', 'federationStatus', 'committeeRole', 'tournamentHistory'
         ]);

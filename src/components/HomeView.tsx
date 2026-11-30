@@ -302,7 +302,7 @@ export function HomeView({
                 Atlet Terdaftar
               </p>
               <p className="font-mono-tabular mt-0.5 text-lg font-bold text-white">
-                {athletes.length} Atlet
+                {athletes.filter((a) => a.federationStatus !== 'Pengurus').length} Atlet
               </p>
             </div>
             <div className="px-4 py-3.5">

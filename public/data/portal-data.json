@@ -1,6 +1,6 @@
 {
-  "version": "3.1",
-  "updatedAt": "2026-11-29T05:00:00.000Z",
+  "version": "3.2",
+  "updatedAt": "2026-11-29T06:00:00.000Z",
   "athletes": [
     {
       "id": "ath-01",
@@ -199,7 +199,7 @@
         "blitz": 0
       },
       "bio": "Pengurus PERCASI Kota Batam Periode 2026-2030 (Wakil Sekretaris 1), penyandang gelar Arena International Master (AIM), Developmental Instructor (DI), dan Wasit Nasional Pratama (WNP).",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Wakil Sekretaris 1 PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -218,7 +218,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Wakil Ketua 2.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Wakil Ketua 2 PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -237,7 +237,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Sekretaris.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Sekretaris PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -256,7 +256,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Wakil Sekretaris.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Wakil Sekretaris PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -275,7 +275,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Komisi Disiplin.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Koordinator Bidang Komisi Disiplin PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -295,7 +295,7 @@
         "blitz": 0
       },
       "bio": "Wasit Nasional Pratama (WNP) sekaligus Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam Periode 2026-2030.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -314,7 +314,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -333,7 +333,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Pembinaan dan Prestasi.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -352,7 +352,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Kesehatan.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Koordinator Bidang Kesehatan PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -371,7 +371,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Kesehatan.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Koordinator Bidang Kesehatan PERCASI Kota Batam",
       "tournamentHistory": []
     },
@@ -390,7 +390,7 @@
         "blitz": 0
       },
       "bio": "Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Sarana Perlengkapan.",
-      "federationStatus": "Atlet",
+      "federationStatus": "Pengurus",
       "committeeRole": "Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam",
       "tournamentHistory": []
     },

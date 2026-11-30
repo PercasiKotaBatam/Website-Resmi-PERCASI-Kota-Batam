@@ -2,6 +2,7 @@ import { Edit3, MapPin, Trophy, X } from 'lucide-react';
 import { useEffect } from 'react';
 import type { Athlete } from '../types/chess';
 import {
+  formatAthleteCategoryLabel,
   formatAthleteLocation,
   formatRatingDelta,
   getAthleteCity,
@@ -34,6 +35,7 @@ export function AthleteProfileModal({
   if (!athlete) return null;
 
   const athleteCity = getAthleteCity(athlete);
+  const isPengurusOnly = athlete.federationStatus === 'Pengurus';
 
   return (
     <div
@@ -49,7 +51,7 @@ export function AthleteProfileModal({
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
           <span className="font-mono-tabular text-xs font-semibold text-slate-500">
-            Kartu Profil Atlet · PERCASI Kepulauan Riau
+            Kartu Profil {isPengurusOnly ? 'Pengurus' : 'Atlet'} · PERCASI Kepulauan Riau
           </span>
           <div className="flex items-center gap-2">
             {isAdminMode && (
@@ -87,12 +89,16 @@ export function AthleteProfileModal({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <TitleBadge title={athlete.title} />
-                <span className="text-xs font-semibold text-slate-600">
-                  {athlete.category}
-                </span>
-                <span aria-hidden="true" className="text-slate-300">
-                  ·
-                </span>
+                {!isPengurusOnly && (
+                  <>
+                    <span className="text-xs font-semibold text-slate-600">
+                      {formatAthleteCategoryLabel(athlete)}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                  </>
+                )}
                 <span className="text-xs text-slate-500">
                   {athlete.federationStatus}
                 </span>
@@ -128,27 +134,29 @@ export function AthleteProfileModal({
             </div>
           </div>
 
-          {/* Ratings Breakdown */}
-          <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-lg border border-slate-200 bg-slate-50 py-4 text-center">
-            <div>
-              <p className="text-xs font-semibold text-slate-500">Standard</p>
-              <p className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]">
-                {athlete.ratings.standard > 0 ? athlete.ratings.standard : '-'}
-              </p>
+          {/* Ratings Breakdown (Atlet only) */}
+          {!isPengurusOnly && (
+            <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-lg border border-slate-200 bg-slate-50 py-4 text-center">
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Standard</p>
+                <p className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]">
+                  {athlete.ratings.standard > 0 ? athlete.ratings.standard : '-'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Rapid</p>
+                <p className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]">
+                  {athlete.ratings.rapid > 0 ? athlete.ratings.rapid : '-'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Blitz</p>
+                <p className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]">
+                  {athlete.ratings.blitz > 0 ? athlete.ratings.blitz : '-'}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500">Rapid</p>
-              <p className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]">
-                {athlete.ratings.rapid > 0 ? athlete.ratings.rapid : '-'}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-500">Blitz</p>
-              <p className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]">
-                {athlete.ratings.blitz > 0 ? athlete.ratings.blitz : '-'}
-              </p>
-            </div>
-          </div>
+          )}
 
           {/* Bio */}
           <div>
@@ -156,24 +164,25 @@ export function AthleteProfileModal({
               Catatan &amp; Profil Singkat
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              {athlete.bio || 'Atlet resmi terdaftar di Pengkot PERCASI Kota Batam.'}
+              {athlete.bio || 'Anggota resmi terdaftar di Pengkot PERCASI Kota Batam.'}
             </p>
           </div>
 
-          {/* Tournament History */}
-          <div>
-            <div className="flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-amber-600" aria-hidden="true" />
-              <h3 className="text-sm font-bold text-[#0F2342]">
-                Riwayat Pertandingan Terbaru
-              </h3>
-            </div>
+          {/* Tournament History (Atlet only) */}
+          {!isPengurusOnly && (
+            <div>
+              <div className="flex items-center gap-2">
+                <Trophy className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-[#0F2342]">
+                  Riwayat Pertandingan Terbaru
+                </h3>
+              </div>
 
-            {athlete.tournamentHistory.length === 0 ? (
-              <p className="mt-2 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
-                Belum ada catatan turnamen yang diarsipkan pada periode ini.
-              </p>
-            ) : (
+              {athlete.tournamentHistory.length === 0 ? (
+                <p className="mt-2 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
+                  Belum ada catatan turnamen yang diarsipkan pada periode ini.
+                </p>
+              ) : (
               <div className="mt-2 overflow-hidden rounded-md border border-slate-200">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
@@ -231,6 +240,7 @@ export function AthleteProfileModal({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </div>

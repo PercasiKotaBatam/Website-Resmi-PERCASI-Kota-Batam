@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import type {
   ArbiterTitleCode,
   Athlete,
-  AthleteCategory,
+  AthleteCategoryGroup,
+  AthleteMembershipType,
+  AthleteSubCategory,
   BatamDistrict,
   CoachTitleCode,
   KepriCity,
@@ -11,12 +13,16 @@ import type {
 } from '../types/chess';
 import {
   ARBITER_TITLE_OPTIONS,
-  CATEGORY_OPTIONS,
+  CATEGORY_GROUP_OPTIONS,
   CITY_OPTIONS,
   COACH_TITLE_OPTIONS,
   DISTRICT_OPTIONS,
+  JUNIOR_SUBCATEGORY_OPTIONS,
+  MEMBERSHIP_TYPE_OPTIONS,
   TITLE_OPTIONS,
+  VETERAN_SUBCATEGORY_OPTIONS,
   calculateAthleteAge,
+  getAthleteCategoryParts,
   getAthleteCity,
 } from '../utils/portalLogic';
 import { compressImageToBase64 } from '../utils/storage';
@@ -36,11 +42,15 @@ export function MemberFormModal({
   onSave,
 }: MemberFormModalProps) {
   const [fullName, setFullName] = useState('');
+  const [membershipType, setMembershipType] =
+    useState<AthleteMembershipType>('Atlet');
   const [title, setTitle] = useState<TitleCode>('Non-Gelar');
   const [coachTitle, setCoachTitle] = useState<CoachTitleCode | ''>('');
   const [arbiterTitle, setArbiterTitle] = useState<ArbiterTitleCode | ''>('');
   const [committeeRole, setCommitteeRole] = useState('');
-  const [category, setCategory] = useState<AthleteCategory>('Senior Putra');
+  const [categoryGroup, setCategoryGroup] =
+    useState<AthleteCategoryGroup>('Senior');
+  const [subCategory, setSubCategory] = useState<AthleteSubCategory | ''>('');
   const [gender, setGender] = useState<'Putra' | 'Putri'>('Putra');
   const [birthDate, setBirthDate] = useState('');
   const [birthYear, setBirthYear] = useState('');
@@ -59,12 +69,17 @@ export function MemberFormModal({
     if (!isOpen) return;
     if (editingAthlete) {
       const resolvedCity = getAthleteCity(editingAthlete);
+      const catParts = getAthleteCategoryParts(editingAthlete);
       setFullName(editingAthlete.fullName);
+      setMembershipType(
+        editingAthlete.federationStatus === 'Pengurus' ? 'Pengurus' : 'Atlet'
+      );
       setTitle(editingAthlete.title);
       setCoachTitle(editingAthlete.coachTitle ?? '');
       setArbiterTitle(editingAthlete.arbiterTitle ?? '');
       setCommitteeRole(editingAthlete.committeeRole ?? '');
-      setCategory(editingAthlete.category);
+      setCategoryGroup(catParts.group);
+      setSubCategory(catParts.subCategory ?? '');
       setGender(editingAthlete.gender);
       setBirthDate(editingAthlete.birthDate ?? '');
       setBirthYear(editingAthlete.birthYear ? String(editingAthlete.birthYear) : '');
@@ -84,11 +99,13 @@ export function MemberFormModal({
       setPhotoUrl(editingAthlete.photoUrl);
     } else {
       setFullName('');
+      setMembershipType('Atlet');
       setTitle('Non-Gelar');
       setCoachTitle('');
       setArbiterTitle('');
       setCommitteeRole('');
-      setCategory('Senior Putra');
+      setCategoryGroup('Senior');
+      setSubCategory('');
       setGender('Putra');
       setBirthDate('');
       setBirthYear('2001');
@@ -132,16 +149,31 @@ export function MemberFormModal({
     }
   };
 
+  const handleCategoryGroupChange = (nextGroup: AthleteCategoryGroup) => {
+    setCategoryGroup(nextGroup);
+    if (nextGroup === 'Junior') {
+      if (!(JUNIOR_SUBCATEGORY_OPTIONS as string[]).includes(subCategory)) {
+        setSubCategory('KU-18');
+      }
+    } else if (nextGroup === 'Veteran') {
+      if (!(VETERAN_SUBCATEGORY_OPTIONS as string[]).includes(subCategory)) {
+        setSubCategory('V-50');
+      }
+    } else {
+      setSubCategory('');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = fullName.trim();
-    const trimmedClub = club.trim();
+    const trimmedClub = club.trim() || '-';
 
     if (!trimmedName) {
-      setError('Nama lengkap atlet wajib diisi.');
+      setError('Nama lengkap anggota wajib diisi.');
       return;
     }
-    if (!trimmedClub) {
+    if (membershipType === 'Atlet' && !club.trim()) {
       setError('Nama klub atau komunitas catur Batam wajib diisi.');
       return;
     }
@@ -158,9 +190,6 @@ export function MemberFormModal({
     const trimmedBirth = birthYear.trim();
     const parsedBirth =
       birthDateYear ?? (trimmedBirth ? Number.parseInt(trimmedBirth, 10) : undefined);
-    const parsedStd = Number.parseInt(standard, 10);
-    const parsedRpd = Number.parseInt(rapid, 10);
-    const parsedBlz = Number.parseInt(blitz, 10);
 
     if (
       parsedBirth !== undefined &&
@@ -170,10 +199,23 @@ export function MemberFormModal({
       return;
     }
 
-    const isValidRating = (r: number) => !Number.isNaN(r) && (r === 0 || (r >= 800 && r <= 2900));
-    if (![parsedStd, parsedRpd, parsedBlz].every(isValidRating)) {
-      setError('Nilai rating Standard, Rapid, dan Blitz harus 0 (non-rating) atau antara 800–2900.');
-      return;
+    let parsedStd = 0;
+    let parsedRpd = 0;
+    let parsedBlz = 0;
+
+    if (membershipType === 'Atlet') {
+      parsedStd = Number.parseInt(standard, 10);
+      parsedRpd = Number.parseInt(rapid, 10);
+      parsedBlz = Number.parseInt(blitz, 10);
+
+      const isValidRating = (r: number) =>
+        !Number.isNaN(r) && (r === 0 || (r >= 800 && r <= 2900));
+      if (![parsedStd, parsedRpd, parsedBlz].every(isValidRating)) {
+        setError(
+          'Nilai rating Standard, Rapid, dan Blitz harus 0 (non-rating) atau antara 800–2900.'
+        );
+        return;
+      }
     }
 
     const normalizedDistrict: BatamDistrict | '-' =
@@ -184,6 +226,14 @@ export function MemberFormModal({
         : '-';
 
     const trimmedCommitteeRole = committeeRole.trim();
+    const validSubCategory =
+      membershipType === 'Atlet' &&
+      ((categoryGroup === 'Junior' &&
+        (JUNIOR_SUBCATEGORY_OPTIONS as string[]).includes(subCategory)) ||
+        (categoryGroup === 'Veteran' &&
+          (VETERAN_SUBCATEGORY_OPTIONS as string[]).includes(subCategory)))
+        ? (subCategory as AthleteSubCategory)
+        : undefined;
 
     const payload: Athlete = {
       id: editingAthlete?.id ?? `ath-${Date.now()}`,
@@ -192,7 +242,8 @@ export function MemberFormModal({
       ...(coachTitle ? { coachTitle } : {}),
       ...(arbiterTitle ? { arbiterTitle } : {}),
       ...(trimmedCommitteeRole ? { committeeRole: trimmedCommitteeRole } : {}),
-      category,
+      category: membershipType === 'Pengurus' ? 'Senior' : categoryGroup,
+      ...(validSubCategory ? { subCategory: validSubCategory } : {}),
       gender,
       ...(trimmedBirthDate ? { birthDate: trimmedBirthDate } : {}),
       ...(parsedBirth !== undefined ? { birthYear: parsedBirth } : {}),
@@ -207,10 +258,14 @@ export function MemberFormModal({
       },
       bio:
         bio.trim() ||
-        (city === 'Kota Batam'
-          ? `Atlet catur terdaftar Pengkot PERCASI Kota Batam wilayah ${normalizedDistrict}.`
-          : `Atlet catur asal ${city} terdaftar Pengprov PERCASI Kepulauan Riau.`),
-      federationStatus: 'Atlet',
+        (membershipType === 'Pengurus'
+          ? `Pengurus Pengkot PERCASI Kota Batam${
+              trimmedCommitteeRole ? ` (${trimmedCommitteeRole})` : ''
+            }.`
+          : city === 'Kota Batam'
+            ? `Atlet catur terdaftar Pengkot PERCASI Kota Batam wilayah ${normalizedDistrict}.`
+            : `Atlet catur asal ${city} terdaftar Pengprov PERCASI Kepulauan Riau.`),
+      federationStatus: membershipType,
       tournamentHistory: editingAthlete?.tournamentHistory ?? [],
     };
 
@@ -334,6 +389,116 @@ export function MemberFormModal({
               />
             </div>
 
+            {/* Cascading Keanggotaan + Kategori + SubKategori */}
+            <div className="sm:col-span-2 flex flex-wrap items-end gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5">
+              <div>
+                <span className="mb-1 block text-xs font-semibold text-slate-700">
+                  Keanggotaan *
+                </span>
+                <div
+                  role="group"
+                  aria-label="Status keanggotaan"
+                  className="inline-flex rounded-md border border-slate-300 bg-white p-0.5"
+                >
+                  {MEMBERSHIP_TYPE_OPTIONS.map((opt) => {
+                    const active = membershipType === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setMembershipType(opt)}
+                        className={`h-9 rounded px-3.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                          active
+                            ? 'bg-[#0F2342] text-white'
+                            : 'text-slate-700 hover:text-[#0F2342]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {membershipType === 'Atlet' && (
+                <div className="min-w-[140px]">
+                  <label
+                    htmlFor="member-category"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Kategori Atlet
+                  </label>
+                  <select
+                    id="member-category"
+                    value={categoryGroup}
+                    onChange={(e) =>
+                      handleCategoryGroupChange(
+                        e.target.value as AthleteCategoryGroup
+                      )
+                    }
+                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                  >
+                    {CATEGORY_GROUP_OPTIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {membershipType === 'Atlet' && categoryGroup === 'Junior' && (
+                <div className="min-w-[140px]">
+                  <label
+                    htmlFor="member-junior-sub"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Kelompok Umur
+                  </label>
+                  <select
+                    id="member-junior-sub"
+                    value={subCategory || 'KU-18'}
+                    onChange={(e) =>
+                      setSubCategory(e.target.value as AthleteSubCategory)
+                    }
+                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                  >
+                    {JUNIOR_SUBCATEGORY_OPTIONS.map((ku) => (
+                      <option key={ku} value={ku}>
+                        {ku}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {membershipType === 'Atlet' && categoryGroup === 'Veteran' && (
+                <div className="min-w-[140px]">
+                  <label
+                    htmlFor="member-veteran-sub"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Kelompok Veteran
+                  </label>
+                  <select
+                    id="member-veteran-sub"
+                    value={subCategory || 'V-50'}
+                    onChange={(e) =>
+                      setSubCategory(e.target.value as AthleteSubCategory)
+                    }
+                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                  >
+                    {VETERAN_SUBCATEGORY_OPTIONS.map((vCode) => (
+                      <option key={vCode} value={vCode}>
+                        {vCode}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
             <div>
               <label
                 htmlFor="member-title"
@@ -394,27 +559,6 @@ export function MemberFormModal({
                 {ARBITER_TITLE_OPTIONS.map((a) => (
                   <option key={a} value={a}>
                     {a}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="member-category"
-                className="mb-1 block text-xs font-semibold text-slate-700"
-              >
-                Kategori Atlet
-              </label>
-              <select
-                id="member-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as AthleteCategory)}
-                className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-[#0F2342] focus:outline-none"
-              >
-                {CATEGORY_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
                   </option>
                 ))}
               </select>
@@ -539,12 +683,12 @@ export function MemberFormModal({
                 htmlFor="member-club"
                 className="mb-1 block text-xs font-semibold text-slate-700"
               >
-                Klub Catur *
+                Klub Catur {membershipType === 'Atlet' ? '*' : '(Opsional)'}
               </label>
               <input
                 id="member-club"
                 type="text"
-                required
+                required={membershipType === 'Atlet'}
                 value={club}
                 onChange={(e) => setClub(e.target.value)}
                 placeholder="Contoh: Semanggi Chess Club atau - jika perorangan"
@@ -571,60 +715,62 @@ export function MemberFormModal({
             </div>
           </div>
 
-          {/* Ratings */}
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label
-                htmlFor="member-std"
-                className="mb-1 block text-xs font-semibold text-slate-700"
-              >
-                Rating Standard
-              </label>
-              <input
-                id="member-std"
-                type="number"
-                min={0}
-                max={2900}
-                value={standard}
-                onChange={(e) => setStandard(e.target.value)}
-                className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
-              />
+          {/* Ratings (only for Atlet) */}
+          {membershipType === 'Atlet' && (
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label
+                  htmlFor="member-std"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Rating Standard
+                </label>
+                <input
+                  id="member-std"
+                  type="number"
+                  min={0}
+                  max={2900}
+                  value={standard}
+                  onChange={(e) => setStandard(e.target.value)}
+                  className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="member-rpd"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Rating Rapid
+                </label>
+                <input
+                  id="member-rpd"
+                  type="number"
+                  min={0}
+                  max={2900}
+                  value={rapid}
+                  onChange={(e) => setRapid(e.target.value)}
+                  className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="member-blz"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Rating Blitz
+                </label>
+                <input
+                  id="member-blz"
+                  type="number"
+                  min={0}
+                  max={2900}
+                  value={blitz}
+                  onChange={(e) => setBlitz(e.target.value)}
+                  className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                />
+              </div>
             </div>
-            <div>
-              <label
-                htmlFor="member-rpd"
-                className="mb-1 block text-xs font-semibold text-slate-700"
-              >
-                Rating Rapid
-              </label>
-              <input
-                id="member-rpd"
-                type="number"
-                min={0}
-                max={2900}
-                value={rapid}
-                onChange={(e) => setRapid(e.target.value)}
-                className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="member-blz"
-                className="mb-1 block text-xs font-semibold text-slate-700"
-              >
-                Rating Blitz
-              </label>
-              <input
-                id="member-blz"
-                type="number"
-                min={0}
-                max={2900}
-                value={blitz}
-                onChange={(e) => setBlitz(e.target.value)}
-                className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
-              />
-            </div>
-          </div>
+          )}
 
           <div>
             <label

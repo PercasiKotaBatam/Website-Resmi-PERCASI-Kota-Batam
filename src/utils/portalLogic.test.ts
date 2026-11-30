@@ -7,6 +7,7 @@ import {
   buildAthleteHash,
   buildAthleteShareUrl,
   buildInitialRankings,
+  CATEGORY_GROUP_OPTIONS,
   calculateAthleteAge,
   CITY_OPTIONS,
   COACH_TITLE_OPTIONS,
@@ -15,6 +16,7 @@ import {
   filterAthletes,
   filterPairingsByRound,
   formatAthleteBirthDisplay,
+  formatAthleteCategoryLabel,
   formatAthleteLocation,
   formatPlayerNameWithMasterTitle,
   formatRatingDelta,
@@ -23,9 +25,14 @@ import {
   generateSampleInitialRankingsExcelBytes,
   generateSamplePairingsExcelBytes,
   generateThreeSheetTournamentExcelBytes,
+  getAthleteCategoryParts,
   getAthleteCity,
   getInitials,
   getPlayerDisplayParts,
+  getTopAthletes,
+  isAthletePengurus,
+  JUNIOR_SUBCATEGORY_OPTIONS,
+  MEMBERSHIP_TYPE_OPTIONS,
   mergePairingAndResultSheets,
   mergeRoundPairings,
   normalizeAthleteName,
@@ -47,6 +54,7 @@ import {
   sortRatings,
   syncAthletesFromTournaments,
   validatePortalBackup,
+  VETERAN_SUBCATEGORY_OPTIONS,
 } from './portalLogic';
 import {
   DARWIN_CUP_INITIAL_RANKINGS,
@@ -589,7 +597,8 @@ test('All Firdaus Cup & Darwin Cup participants are registered as Atlet without 
   });
 
   SEED_ATHLETES.forEach((athlete) => {
-    assert.equal(athlete.federationStatus, 'Atlet');
+    const expectedStatus = athlete.id.startsWith('ath-pengurus-') ? 'Pengurus' : 'Atlet';
+    assert.equal(athlete.federationStatus, expectedStatus);
     assert.equal('percasiId' in athlete, false);
     assert.equal('fideId' in athlete, false);
   });
@@ -609,7 +618,8 @@ test('All Firdaus Cup & Darwin Cup participants are registered as Atlet without 
   const migrated = migratePortalData(legacyCached);
   assert.equal(migrated.athletes.length, SEED_ATHLETES.length);
   migrated.athletes.forEach((athlete) => {
-    assert.equal(athlete.federationStatus, 'Atlet');
+    const expectedStatus = athlete.id.startsWith('ath-pengurus-') ? 'Pengurus' : 'Atlet';
+    assert.equal(athlete.federationStatus, expectedStatus);
     assert.equal('percasiId' in athlete, false);
     assert.equal('fideId' in athlete, false);
   });
@@ -1775,6 +1785,173 @@ test('Official SK 2026-2030 Pengurus roles are attached to athletes and searchab
   const ketumResults = filterAthletes(SEED_ATHLETES, { query: 'Wakil Sekretaris 1' });
   assert.equal(ketumResults.some((a) => normalizeAthleteName(a.fullName) === 'william weekhai'), true);
 });
+
+test('Membership split (Pengurus vs Atlet) and cascading Athlete categories (Junior KU-7..KU-20, Senior, Veteran V-50..V-75)', () => {
+  assert.deepEqual(MEMBERSHIP_TYPE_OPTIONS, ['Atlet', 'Pengurus']);
+  assert.deepEqual(CATEGORY_GROUP_OPTIONS, ['Junior', 'Senior', 'Veteran']);
+  assert.deepEqual(JUNIOR_SUBCATEGORY_OPTIONS, [
+    'KU-7',
+    'KU-8',
+    'KU-9',
+    'KU-10',
+    'KU-11',
+    'KU-12',
+    'KU-13',
+    'KU-14',
+    'KU-15',
+    'KU-16',
+    'KU-17',
+    'KU-18',
+    'KU-19',
+    'KU-20',
+  ]);
+  assert.deepEqual(VETERAN_SUBCATEGORY_OPTIONS, ['V-50', 'V-65', 'V-75']);
+
+  // Pure Pengurus profile (William Weekhai) vs Dual-role Atlet+Pengurus (Niko Nixon Situmorang) vs Atlet (Pictor)
+  const williamProfile = buildAthleteDetailProfile('William Weekhai', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(williamProfile.federationStatus, 'Pengurus');
+  assert.equal(isAthletePengurus(williamProfile.registeredAthlete!), true);
+
+  const nikoProfile = buildAthleteDetailProfile('Niko Nixon Situmorang', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(nikoProfile.federationStatus, 'Atlet');
+  assert.equal(nikoProfile.committeeRole, 'Ketua PERCASI Kota Batam');
+
+  const pictorProfile = buildAthleteDetailProfile('Pictor Saut Hasiholan', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(pictorProfile.federationStatus, 'Atlet');
+
+  // Filtering Pengurus vs Atlet
+  const pengurusList = filterAthletes(SEED_ATHLETES, { membershipType: 'Pengurus' });
+  assert.equal(pengurusList.some((a) => normalizeAthleteName(a.fullName) === 'william weekhai'), true);
+  assert.equal(pengurusList.some((a) => normalizeAthleteName(a.fullName) === 'niko nixon situmorang'), true);
+  assert.equal(pengurusList.some((a) => normalizeAthleteName(a.fullName) === 'pictor saut hasiholan'), false);
+
+  const atletList = filterAthletes(SEED_ATHLETES, { membershipType: 'Atlet' });
+  assert.equal(atletList.some((a) => normalizeAthleteName(a.fullName) === 'william weekhai'), false);
+  assert.equal(atletList.some((a) => normalizeAthleteName(a.fullName) === 'niko nixon situmorang'), true);
+
+  // Synthetic cascading categories & legacy compatibility
+  const catTestAthletes: Athlete[] = [
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'cat-ku12',
+      fullName: 'Atlet Junior KU12',
+      category: 'Junior',
+      subCategory: 'KU-12',
+      federationStatus: 'Atlet',
+    },
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'cat-u18-legacy',
+      fullName: 'Atlet Junior U18 Legacy',
+      category: 'Junior U-18',
+      federationStatus: 'Atlet',
+    },
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'cat-senior',
+      fullName: 'Atlet Senior Putra',
+      category: 'Senior Putra',
+      federationStatus: 'Atlet',
+    },
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'cat-vet65',
+      fullName: 'Atlet Veteran V65',
+      category: 'Veteran',
+      subCategory: 'V-65',
+      federationStatus: 'Atlet',
+    },
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'cat-pengurus-only',
+      fullName: 'Pengurus Murni',
+      category: 'Senior',
+      ratings: { standard: 2450, rapid: 2400, blitz: 2400 },
+      federationStatus: 'Pengurus',
+    },
+  ];
+
+  assert.deepEqual(getAthleteCategoryParts(catTestAthletes[1]!), {
+    group: 'Junior',
+    subCategory: 'KU-18',
+  });
+  assert.equal(formatAthleteCategoryLabel(catTestAthletes[0]!), 'Junior · KU-12');
+  assert.equal(formatAthleteCategoryLabel(catTestAthletes[3]!), 'Veteran · V-65');
+  assert.equal(formatAthleteCategoryLabel(catTestAthletes[2]!), 'Senior Putra');
+
+  assert.deepEqual(
+    filterAthletes(catTestAthletes, { membershipType: 'Atlet', categoryGroup: 'Junior' }).map((a) => a.id),
+    ['cat-ku12', 'cat-u18-legacy']
+  );
+  assert.deepEqual(
+    filterAthletes(catTestAthletes, {
+      membershipType: 'Atlet',
+      categoryGroup: 'Junior',
+      subCategory: 'KU-12',
+    }).map((a) => a.id),
+    ['cat-ku12']
+  );
+  assert.deepEqual(
+    filterAthletes(catTestAthletes, {
+      membershipType: 'Atlet',
+      categoryGroup: 'Junior',
+      subCategory: 'KU-18',
+    }).map((a) => a.id),
+    ['cat-u18-legacy']
+  );
+  assert.deepEqual(
+    filterAthletes(catTestAthletes, {
+      membershipType: 'Atlet',
+      categoryGroup: 'Veteran',
+      subCategory: 'V-65',
+    }).map((a) => a.id),
+    ['cat-vet65']
+  );
+
+  // getTopAthletes excludes Pengurus
+  const topIds = getTopAthletes(catTestAthletes, 'standard', 10).map((a) => a.id);
+  assert.equal(topIds.includes('cat-pengurus-only'), false);
+
+  // migratePortalData preserves Pengurus + subCategory and upgrades pre-3.2 ath-pengurus-* seeds
+  const pre32Cached = {
+    ...SEED_PORTAL_DATA,
+    version: '3.1',
+    athletes: SEED_ATHLETES.map((a) =>
+      a.id === 'ath-pengurus-ws1'
+        ? { ...a, federationStatus: 'Atlet' as const }
+        : a.id === 'ath-01'
+          ? { ...a, category: 'Veteran' as const, subCategory: 'V-50' as const }
+          : a
+    ),
+  };
+  const migrated32 = migratePortalData(pre32Cached);
+  assert.equal(
+    migrated32.athletes.find((a) => a.id === 'ath-pengurus-ws1')?.federationStatus,
+    'Pengurus'
+  );
+  const migratedAth01 = migrated32.athletes.find((a) => a.id === 'ath-01');
+  assert.equal(migratedAth01?.category, 'Veteran');
+  assert.equal(migratedAth01?.subCategory, 'V-50');
+
+  // Renamed cached/Firestore athlete sharing seeded ID must NOT produce duplicate IDs
+  const renamedSeedIdData = {
+    ...SEED_PORTAL_DATA,
+    version: '3.1',
+    athletes: SEED_ATHLETES.map((a) =>
+      a.id === 'ath-pengurus-ws2'
+        ? { ...a, fullName: 'Yurika Febriani Angelia' }
+        : a
+    ),
+  };
+  const migratedRenamed = migratePortalData(renamedSeedIdData);
+  const ws2Count = migratedRenamed.athletes.filter((a) => a.id === 'ath-pengurus-ws2').length;
+  assert.equal(ws2Count, 1);
+  assert.equal(
+    migratedRenamed.athletes.find((a) => a.id === 'ath-pengurus-ws2')?.federationStatus,
+    'Pengurus'
+  );
+});
+
 
 
 

@@ -16,6 +16,7 @@ import {
 } from '../data/seedData';
 import type { Athlete, InitialRankEntry, PortalData } from '../types/chess';
 import {
+  ALL_SUBCATEGORY_OPTIONS,
   CITY_OPTIONS,
   inferAthleteCity,
   normalizeAthleteName,
@@ -86,17 +87,21 @@ export function migratePortalData(data: PortalData): PortalData {
 
   const dedupedAthletes: Athlete[] = [];
   const seenAthleteKeys = new Set<string>();
+  const seenAthleteIds = new Set<string>();
 
   safeAthletes.forEach((a) => {
     const legacy = a as Athlete & { percasiId?: string; fideId?: string };
     const { percasiId: _percasiId, fideId: _fideId, ...rest } = legacy;
     const key = normalizeAthleteName(rest.fullName);
-    if (key && seenAthleteKeys.has(key)) {
+    if ((key && seenAthleteKeys.has(key)) || (rest.id && seenAthleteIds.has(rest.id))) {
       return;
     }
     if (key) seenAthleteKeys.add(key);
+    if (rest.id) seenAthleteIds.add(rest.id);
 
-    const seedMatch = key ? SEED_ATHLETE_BY_NAME.get(key) : undefined;
+    const seedMatch =
+      (key ? SEED_ATHLETE_BY_NAME.get(key) : undefined) ??
+      SEED_ATHLETES.find((s) => s.id === rest.id);
     const resolvedCity =
       rest.city && CITY_OPTIONS.includes(rest.city)
         ? rest.city
@@ -111,17 +116,29 @@ export function migratePortalData(data: PortalData): PortalData {
       : seedMatch?.committeeRole;
     const coachTitle = rest.coachTitle ?? seedMatch?.coachTitle;
     const arbiterTitle = rest.arbiterTitle ?? seedMatch?.arbiterTitle;
+    const isPreMembershipSplit = data.version !== '3.2';
+    const resolvedStatus: Athlete['federationStatus'] =
+      rest.federationStatus === 'Pengurus'
+        ? 'Pengurus'
+        : isPreMembershipSplit && seedMatch?.federationStatus === 'Pengurus'
+          ? 'Pengurus'
+          : 'Atlet';
+    const validSubCategory =
+      rest.subCategory && ALL_SUBCATEGORY_OPTIONS.includes(rest.subCategory)
+        ? rest.subCategory
+        : undefined;
 
     dedupedAthletes.push({
       ...rest,
       fullName: stripTitleSuffix(rest.fullName),
+      ...(validSubCategory ? { subCategory: validSubCategory } : {}),
       ...(coachTitle ? { coachTitle } : {}),
       ...(arbiterTitle ? { arbiterTitle } : {}),
       ...(committeeRole ? { committeeRole } : {}),
       city: resolvedCity,
       district: resolvedDistrict,
       ratings: rest.ratings ?? { standard: 0, rapid: 0, blitz: 0 },
-      federationStatus: 'Atlet',
+      federationStatus: resolvedStatus,
       tournamentHistory: (Array.isArray(rest.tournamentHistory)
         ? rest.tournamentHistory
         : []
@@ -138,8 +155,11 @@ export function migratePortalData(data: PortalData): PortalData {
   const existingNames = new Set(
     dedupedAthletes.map((a) => normalizeAthleteName(a.fullName))
   );
+  const existingIds = new Set(dedupedAthletes.map((a) => a.id));
   const missingSeedAthletes = SEED_ATHLETES.filter(
-    (seedAth) => !existingNames.has(normalizeAthleteName(seedAth.fullName))
+    (seedAth) =>
+      !existingNames.has(normalizeAthleteName(seedAth.fullName)) &&
+      !existingIds.has(seedAth.id)
   );
   const mergedAthletes = [...dedupedAthletes, ...missingSeedAthletes];
 

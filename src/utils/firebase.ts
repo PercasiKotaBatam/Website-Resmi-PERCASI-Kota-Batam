@@ -147,11 +147,32 @@ const VALID_ARBITER_TITLES = new Set([
   'WNP',
 ]);
 const VALID_CATEGORIES = new Set([
+  'Junior',
+  'Senior',
+  'Veteran',
   'Senior Putra',
   'Senior Putri',
   'Junior U-18',
   'Junior U-14',
-  'Veteran',
+]);
+const VALID_SUBCATEGORIES = new Set([
+  'KU-7',
+  'KU-8',
+  'KU-9',
+  'KU-10',
+  'KU-11',
+  'KU-12',
+  'KU-13',
+  'KU-14',
+  'KU-15',
+  'KU-16',
+  'KU-17',
+  'KU-18',
+  'KU-19',
+  'KU-20',
+  'V-50',
+  'V-65',
+  'V-75',
 ]);
 const VALID_TOURNAMENT_STATUS = new Set(['Akan Datang', 'Sedang Berlangsung', 'Selesai']);
 const VALID_TIME_CONTROLS = new Set(['Standard', 'Catur Cepat', 'Rapid', 'Blitz']);
@@ -169,8 +190,10 @@ export function sanitizeAthleteForFirestore(athlete: Athlete): Athlete {
   const cleanTitle = VALID_TITLES.has(rest.title) ? rest.title : 'Non-Gelar';
   const cleanCategory = VALID_CATEGORIES.has(rest.category)
     ? rest.category
-    : 'Senior Putra';
+    : 'Senior';
   const cleanGender: 'Putra' | 'Putri' = rest.gender === 'Putri' ? 'Putri' : 'Putra';
+  const cleanFederationStatus: Athlete['federationStatus'] =
+    rest.federationStatus === 'Pengurus' ? 'Pengurus' : 'Atlet';
 
   const sanitized: Athlete = {
     id: cleanId,
@@ -186,12 +209,15 @@ export function sanitizeAthleteForFirestore(athlete: Athlete): Athlete {
       blitz: Math.min(4000, Math.max(0, Number(rest.ratings?.blitz) || 0)),
     },
     bio: (rest.bio ?? '').slice(0, 2000),
-    federationStatus: 'Atlet',
+    federationStatus: cleanFederationStatus,
     tournamentHistory: Array.isArray(rest.tournamentHistory)
       ? rest.tournamentHistory.slice(0, 100)
       : [],
   };
 
+  if (rest.subCategory && VALID_SUBCATEGORIES.has(rest.subCategory)) {
+    sanitized.subCategory = rest.subCategory;
+  }
   if (rest.coachTitle && VALID_COACH_TITLES.has(rest.coachTitle)) {
     sanitized.coachTitle = rest.coachTitle;
   }

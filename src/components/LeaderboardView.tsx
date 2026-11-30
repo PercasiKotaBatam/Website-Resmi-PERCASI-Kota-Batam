@@ -1,9 +1,17 @@
 import { ArrowUpDown, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { Athlete, AthleteCategory, RatingCategory } from '../types/chess';
+import type {
+  Athlete,
+  AthleteCategoryGroup,
+  AthleteSubCategory,
+  RatingCategory,
+} from '../types/chess';
 import {
-  CATEGORY_OPTIONS,
+  CATEGORY_GROUP_OPTIONS,
+  JUNIOR_SUBCATEGORY_OPTIONS,
+  VETERAN_SUBCATEGORY_OPTIONS,
   filterAthletes,
+  formatAthleteCategoryLabel,
   getAthleteCity,
   resolveAthleteCommitteeRole,
   sortRatings,
@@ -30,17 +38,35 @@ export function LeaderboardView({
 }: LeaderboardViewProps) {
   const [activeTab, setActiveTab] = useState<RatingCategory>('standard');
   const [query, setQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<AthleteCategory | 'Semua'>('Semua');
+  const [categoryGroupFilter, setCategoryGroupFilter] = useState<
+    AthleteCategoryGroup | 'Semua'
+  >('Semua');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<
+    AthleteSubCategory | 'Semua'
+  >('Semua');
   const [sortBy, setSortBy] = useState<RatingSortField>('rating');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
 
   const rankedAthletes = useMemo(() => {
     const filtered = filterAthletes(athletes, {
+      membershipType: 'Atlet',
       query,
-      category: categoryFilter,
+      categoryGroup: categoryGroupFilter,
+      subCategory:
+        categoryGroupFilter === 'Junior' || categoryGroupFilter === 'Veteran'
+          ? subCategoryFilter
+          : 'Semua',
     });
     return sortRatings(filtered, activeTab, sortBy, sortDir);
-  }, [athletes, query, categoryFilter, activeTab, sortBy, sortDir]);
+  }, [
+    athletes,
+    query,
+    categoryGroupFilter,
+    subCategoryFilter,
+    activeTab,
+    sortBy,
+    sortDir,
+  ]);
 
   const handleSort = (field: RatingSortField) => {
     if (sortBy === field) {
@@ -95,8 +121,14 @@ export function LeaderboardView({
       </div>
 
       {/* Controls */}
-      <div className="mt-6 grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
-        <div className="sm:col-span-2">
+      <div className="mt-6 grid gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4">
+        <div
+          className={
+            categoryGroupFilter === 'Junior' || categoryGroupFilter === 'Veteran'
+              ? 'sm:col-span-2'
+              : 'sm:col-span-3'
+          }
+        >
           <label
             htmlFor="leaderboard-search"
             className="mb-1.5 block text-xs font-semibold text-slate-700"
@@ -128,20 +160,61 @@ export function LeaderboardView({
           </label>
           <select
             id="leaderboard-category"
-            value={categoryFilter}
-            onChange={(e) =>
-              setCategoryFilter(e.target.value as AthleteCategory | 'Semua')
-            }
+            value={categoryGroupFilter}
+            onChange={(e) => {
+              setCategoryGroupFilter(
+                e.target.value as AthleteCategoryGroup | 'Semua'
+              );
+              setSubCategoryFilter('Semua');
+            }}
             className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0F2342] focus:outline-none"
           >
             <option value="Semua">Semua Kategori</option>
-            {CATEGORY_OPTIONS.map((cat) => (
+            {CATEGORY_GROUP_OPTIONS.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
               </option>
             ))}
           </select>
         </div>
+
+        {(categoryGroupFilter === 'Junior' ||
+          categoryGroupFilter === 'Veteran') && (
+          <div>
+            <label
+              htmlFor="leaderboard-subcategory"
+              className="mb-1.5 block text-xs font-semibold text-slate-700"
+            >
+              {categoryGroupFilter === 'Junior'
+                ? 'Kelompok Umur'
+                : 'Kelompok Veteran'}
+            </label>
+            <select
+              id="leaderboard-subcategory"
+              value={subCategoryFilter}
+              onChange={(e) =>
+                setSubCategoryFilter(
+                  e.target.value as AthleteSubCategory | 'Semua'
+                )
+              }
+              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0F2342] focus:outline-none"
+            >
+              <option value="Semua">
+                {categoryGroupFilter === 'Junior'
+                  ? 'Semua KU'
+                  : 'Semua Veteran'}
+              </option>
+              {(categoryGroupFilter === 'Junior'
+                ? JUNIOR_SUBCATEGORY_OPTIONS
+                : VETERAN_SUBCATEGORY_OPTIONS
+              ).map((sub) => (
+                <option key={sub} value={sub}>
+                  {sub}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Leaderboard Table */}
@@ -241,7 +314,7 @@ export function LeaderboardView({
                       </p>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                      {athlete.category}
+                      {formatAthleteCategoryLabel(athlete)}
                     </td>
                     <td className="font-mono-tabular px-4 py-3 text-right text-base font-extrabold text-[#0F2342]">
                       {athlete.ratings[activeTab] > 0 ? athlete.ratings[activeTab] : '-'}

@@ -3,9 +3,13 @@ import type {
   ArbiterTitleCode,
   Athlete,
   AthleteCategory,
+  AthleteCategoryGroup,
+  AthleteMembershipType,
+  AthleteSubCategory,
   BatamDistrict,
   CoachTitleCode,
   InitialRankEntry,
+  JuniorSubCategory,
   KepriCity,
   NavSection,
   PortalData,
@@ -14,14 +18,18 @@ import type {
   StandingEntry,
   TitleCode,
   Tournament,
+  VeteranSubCategory,
 } from '../types/chess';
 
 export interface AthleteFilterOptions {
   query?: string;
+  membershipType?: AthleteMembershipType | 'Semua';
   title?: TitleCode | 'Semua';
   coachTitle?: CoachTitleCode | 'Semua';
   arbiterTitle?: ArbiterTitleCode | 'Semua';
   category?: AthleteCategory | 'Semua';
+  categoryGroup?: AthleteCategoryGroup | 'Semua';
+  subCategory?: AthleteSubCategory | 'Semua';
   city?: KepriCity | 'Semua';
   district?: BatamDistrict | 'Semua';
 }
@@ -63,11 +71,48 @@ export const ARBITER_TITLE_OPTIONS: ArbiterTitleCode[] = [
   'WNP',
 ];
 
+export const MEMBERSHIP_TYPE_OPTIONS: AthleteMembershipType[] = [
+  'Atlet',
+  'Pengurus',
+];
+
+export const CATEGORY_GROUP_OPTIONS: AthleteCategoryGroup[] = [
+  'Junior',
+  'Senior',
+  'Veteran',
+];
+
+export const JUNIOR_SUBCATEGORY_OPTIONS: JuniorSubCategory[] = [
+  'KU-7',
+  'KU-8',
+  'KU-9',
+  'KU-10',
+  'KU-11',
+  'KU-12',
+  'KU-13',
+  'KU-14',
+  'KU-15',
+  'KU-16',
+  'KU-17',
+  'KU-18',
+  'KU-19',
+  'KU-20',
+];
+
+export const VETERAN_SUBCATEGORY_OPTIONS: VeteranSubCategory[] = [
+  'V-50',
+  'V-65',
+  'V-75',
+];
+
+export const ALL_SUBCATEGORY_OPTIONS: AthleteSubCategory[] = [
+  ...JUNIOR_SUBCATEGORY_OPTIONS,
+  ...VETERAN_SUBCATEGORY_OPTIONS,
+];
+
 export const CATEGORY_OPTIONS: AthleteCategory[] = [
-  'Senior Putra',
-  'Senior Putri',
-  'Junior U-18',
-  'Junior U-14',
+  'Junior',
+  'Senior',
   'Veteran',
 ];
 
@@ -196,6 +241,56 @@ export function formatAthleteLocation(athlete: {
   return parts.join(' · ');
 }
 
+export function getAthleteCategoryParts(
+  athlete: Pick<Athlete, 'category' | 'subCategory'>
+): {
+  group: AthleteCategoryGroup;
+  subCategory?: AthleteSubCategory;
+} {
+  if (
+    athlete.category === 'Junior' ||
+    athlete.category === 'Junior U-18' ||
+    athlete.category === 'Junior U-14'
+  ) {
+    const inferredSub: AthleteSubCategory | undefined =
+      athlete.subCategory &&
+      (JUNIOR_SUBCATEGORY_OPTIONS as string[]).includes(athlete.subCategory)
+        ? athlete.subCategory
+        : athlete.category === 'Junior U-18'
+          ? 'KU-18'
+          : athlete.category === 'Junior U-14'
+            ? 'KU-14'
+            : undefined;
+    return { group: 'Junior', subCategory: inferredSub };
+  }
+  if (athlete.category === 'Veteran') {
+    const validSub =
+      athlete.subCategory &&
+      (VETERAN_SUBCATEGORY_OPTIONS as string[]).includes(athlete.subCategory)
+        ? athlete.subCategory
+        : undefined;
+    return { group: 'Veteran', subCategory: validSub };
+  }
+  return { group: 'Senior' };
+}
+
+export function formatAthleteCategoryLabel(
+  athlete: Pick<Athlete, 'category' | 'subCategory' | 'gender'>
+): string {
+  const { group, subCategory } = getAthleteCategoryParts(athlete);
+  if (group === 'Junior') {
+    return subCategory ? `Junior · ${subCategory}` : 'Junior';
+  }
+  if (group === 'Veteran') {
+    return subCategory ? `Veteran · ${subCategory}` : 'Veteran';
+  }
+  return athlete.gender ? `Senior ${athlete.gender}` : 'Senior';
+}
+
+export function isAthletePengurus(athlete: Pick<Athlete, 'federationStatus'>): boolean {
+  return athlete.federationStatus === 'Pengurus';
+}
+
 export function filterAthletes(
   athletes: Athlete[],
   options: AthleteFilterOptions
@@ -204,6 +299,22 @@ export function filterAthletes(
 
   return athletes.filter((athlete) => {
     const city = getAthleteCity(athlete);
+    const resolvedRole = resolveAthleteCommitteeRole(
+      athlete.fullName,
+      athlete.committeeRole
+    );
+    const isPengurusRecord = athlete.federationStatus === 'Pengurus';
+    if (options.membershipType && options.membershipType !== 'Semua') {
+      if (options.membershipType === 'Pengurus') {
+        if (!isPengurusRecord && !resolvedRole) {
+          return false;
+        }
+      } else if (options.membershipType === 'Atlet') {
+        if (isPengurusRecord) {
+          return false;
+        }
+      }
+    }
     if (options.title && options.title !== 'Semua' && athlete.title !== options.title) {
       return false;
     }
@@ -221,12 +332,31 @@ export function filterAthletes(
     ) {
       return false;
     }
+    const catParts = getAthleteCategoryParts(athlete);
     if (
-      options.category &&
-      options.category !== 'Semua' &&
-      athlete.category !== options.category
+      options.categoryGroup &&
+      options.categoryGroup !== 'Semua' &&
+      catParts.group !== options.categoryGroup
     ) {
       return false;
+    }
+    if (
+      options.subCategory &&
+      options.subCategory !== 'Semua' &&
+      catParts.subCategory !== options.subCategory
+    ) {
+      return false;
+    }
+    if (options.category && options.category !== 'Semua') {
+      if (
+        options.category === 'Junior' ||
+        options.category === 'Senior' ||
+        options.category === 'Veteran'
+      ) {
+        if (catParts.group !== options.category) return false;
+      } else if (athlete.category !== options.category) {
+        return false;
+      }
     }
     if (options.city && options.city !== 'Semua' && city !== options.city) {
       return false;
@@ -239,10 +369,6 @@ export function filterAthletes(
       return false;
     }
     if (normalizedQuery) {
-      const resolvedRole = resolveAthleteCommitteeRole(
-        athlete.fullName,
-        athlete.committeeRole
-      );
       const searchable = [
         athlete.fullName,
         athlete.club,
@@ -251,6 +377,8 @@ export function filterAthletes(
         athlete.title,
         athlete.coachTitle ?? '',
         athlete.arbiterTitle ?? '',
+        catParts.group,
+        catParts.subCategory ?? '',
         resolvedRole ?? '',
       ]
         .join(' ')
@@ -285,7 +413,8 @@ export function getTopAthletes(
   ratingCategory: RatingCategory,
   limit = 5
 ): Athlete[] {
-  return sortRatings(athletes, ratingCategory, 'rating', 'desc').slice(0, limit);
+  const activeAthletes = athletes.filter((a) => a.federationStatus !== 'Pengurus');
+  return sortRatings(activeAthletes, ratingCategory, 'rating', 'desc').slice(0, limit);
 }
 
 export function formatRatingDelta(delta: number): string {
@@ -1958,6 +2087,7 @@ export interface AthleteDetailProfile {
   committeeRole?: string;
   fed?: string;
   category: string;
+  subCategory?: AthleteSubCategory;
   club: string;
   city?: string;
   district?: string;
@@ -2749,10 +2879,12 @@ export function buildAthleteDetailProfile(
       registeredAthlete?.committeeRole
     ),
     fed: matchedStanding?.fed ?? matchedInitial?.fed ?? (registeredAthlete ? 'INA' : undefined),
-    category:
-      registeredAthlete?.category ??
-      matchedStanding?.category ??
-      'Peserta Turnamen',
+    category: registeredAthlete
+      ? formatAthleteCategoryLabel(registeredAthlete)
+      : matchedStanding?.category ?? 'Peserta Turnamen',
+    subCategory: registeredAthlete
+      ? getAthleteCategoryParts(registeredAthlete).subCategory
+      : undefined,
     club:
       registeredAthlete?.club ??
       (matchedStanding?.club && matchedStanding.club !== '-'

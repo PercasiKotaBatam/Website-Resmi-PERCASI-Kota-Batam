@@ -211,6 +211,8 @@ export function AthleteDetailView({
       ? `${Math.round((count / profile.totalStats.games) * 1000) / 10}%`
       : '0%';
 
+  const isPengurusOnly = profile.federationStatus === 'Pengurus';
+
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       {/* Top Action Bar */}
@@ -232,7 +234,9 @@ export function AthleteDetailView({
               className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#0F2342] px-4 text-xs font-bold text-white transition-colors hover:bg-[#173360] whitespace-nowrap shrink-0"
             >
               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Edit Profil Atlet</span>
+              <span>
+                {isPengurusOnly ? 'Edit Profil Pengurus' : 'Edit Profil Atlet'}
+              </span>
             </button>
           )}
         </div>
@@ -259,11 +263,19 @@ export function AthleteDetailView({
                 {profile.arbiterTitle && (
                   <TitleBadge title={profile.arbiterTitle} variant="arbiter" />
                 )}
-                <span className="font-semibold text-slate-700">
-                  {profile.category}
-                </span>
+                {!isPengurusOnly && (
+                  <span className="font-semibold text-slate-700">
+                    {profile.category}
+                  </span>
+                )}
                 {profile.federationStatus && (
-                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                      isPengurusOnly
+                        ? 'border border-amber-200 bg-amber-50 text-amber-800'
+                        : 'bg-emerald-50 text-emerald-700'
+                    }`}
+                  >
                     {profile.federationStatus}
                   </span>
                 )}
@@ -330,7 +342,7 @@ export function AthleteDetailView({
                       : '-'}
                   </strong>
                 </span>
-                {profile.seedNumber !== undefined && (
+                {!isPengurusOnly && profile.seedNumber !== undefined && (
                   <span className="font-mono-tabular">
                     Seed Turnamen:{' '}
                     <strong className="text-slate-900">#{profile.seedNumber}</strong>
@@ -340,48 +352,49 @@ export function AthleteDetailView({
             </div>
           </div>
 
-          {/* Ratings Summary */}
-          {profile.ratings ? (
-            <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-md border border-slate-200 bg-slate-50 py-3.5 text-center lg:w-80 shrink-0">
-              <div className="px-3">
-                <p className="text-[11px] font-semibold text-slate-500">Standard</p>
-                <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
-                  {profile.ratings.standard > 0 ? profile.ratings.standard : '-'}
-                </p>
+          {/* Ratings Summary (hidden for Pengurus) */}
+          {!isPengurusOnly &&
+            (profile.ratings ? (
+              <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-md border border-slate-200 bg-slate-50 py-3.5 text-center lg:w-80 shrink-0">
+                <div className="px-3">
+                  <p className="text-[11px] font-semibold text-slate-500">Standard</p>
+                  <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
+                    {profile.ratings.standard > 0 ? profile.ratings.standard : '-'}
+                  </p>
+                </div>
+                <div className="px-3">
+                  <p className="text-[11px] font-semibold text-slate-500">Rapid</p>
+                  <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
+                    {profile.ratings.rapid > 0 ? profile.ratings.rapid : '-'}
+                  </p>
+                </div>
+                <div className="px-3">
+                  <p className="text-[11px] font-semibold text-slate-500">Blitz</p>
+                  <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
+                    {profile.ratings.blitz > 0 ? profile.ratings.blitz : '-'}
+                  </p>
+                </div>
               </div>
-              <div className="px-3">
-                <p className="text-[11px] font-semibold text-slate-500">Rapid</p>
-                <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
-                  {profile.ratings.rapid > 0 ? profile.ratings.rapid : '-'}
-                </p>
+            ) : (
+              <div className="grid grid-cols-2 divide-x divide-slate-200 rounded-md border border-slate-200 bg-slate-50 py-3.5 text-center lg:w-64 shrink-0">
+                <div className="px-4">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Rating Turnamen
+                  </p>
+                  <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
+                    {profile.tournamentRating ?? '-'}
+                  </p>
+                </div>
+                <div className="px-4">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Skor Total
+                  </p>
+                  <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
+                    {profile.totalStats.points}
+                  </p>
+                </div>
               </div>
-              <div className="px-3">
-                <p className="text-[11px] font-semibold text-slate-500">Blitz</p>
-                <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
-                  {profile.ratings.blitz > 0 ? profile.ratings.blitz : '-'}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 divide-x divide-slate-200 rounded-md border border-slate-200 bg-slate-50 py-3.5 text-center lg:w-64 shrink-0">
-              <div className="px-4">
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Rating Turnamen
-                </p>
-                <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
-                  {profile.tournamentRating ?? '-'}
-                </p>
-              </div>
-              <div className="px-4">
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Skor Total
-                </p>
-                <p className="font-mono-tabular mt-1 text-xl font-extrabold text-[#0F2342]">
-                  {profile.totalStats.points}
-                </p>
-              </div>
-            </div>
-          )}
+            ))}
         </div>
 
         <p className="mt-5 border-t border-slate-100 pt-4 text-sm leading-relaxed text-slate-600">
@@ -431,8 +444,10 @@ export function AthleteDetailView({
         </div>
       </section>
 
-      {/* Main Statistics: Total & Color Breakdown */}
-      <section aria-labelledby="athlete-stats-heading" className="space-y-5">
+      {/* Main Statistics: Total & Color Breakdown (Atlet only) */}
+      {!isPengurusOnly && (
+        <>
+          <section aria-labelledby="athlete-stats-heading" className="space-y-5">
         <div className="border-b border-slate-200 pb-3">
           <h2
             id="athlete-stats-heading"
@@ -752,25 +767,36 @@ export function AthleteDetailView({
         ) : (
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] border-collapse text-left text-xs sm:text-sm">
+              <table
+                data-testid="match-history-table"
+                className="w-full min-w-[780px] table-fixed border-collapse text-left text-xs sm:text-sm"
+              >
+                <colgroup>
+                  <col className="w-[22%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[26%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[15%]" />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 uppercase">
-                    <th scope="col" className="px-4 py-3">
+                    <th scope="col" className="px-4 py-3 align-middle">
                       Turnamen
                     </th>
-                    <th scope="col" className="px-4 py-3 whitespace-nowrap">
+                    <th scope="col" className="px-4 py-3 align-middle whitespace-nowrap">
                       Babak &amp; Meja
                     </th>
-                    <th scope="col" className="px-4 py-3 whitespace-nowrap">
+                    <th scope="col" className="px-4 py-3 align-middle whitespace-nowrap">
                       Warna Buah
                     </th>
-                    <th scope="col" className="px-4 py-3">
+                    <th scope="col" className="px-4 py-3 align-middle">
                       Lawan
                     </th>
-                    <th scope="col" className="px-4 py-3 text-center whitespace-nowrap">
+                    <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">
                       Hasil
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right whitespace-nowrap">
+                    <th scope="col" className="px-4 py-3 text-right align-middle whitespace-nowrap">
                       Status
                     </th>
                   </tr>
@@ -790,7 +816,7 @@ export function AthleteDetailView({
                         key={`${m.tournamentId}-${m.round}-${m.board}-${idx}`}
                         className="hover:bg-slate-50"
                       >
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 align-middle">
                           <button
                             type="button"
                             onClick={() => onSelectTournament(m.tournamentId)}
@@ -802,14 +828,14 @@ export function AthleteDetailView({
                             {m.timeControlCategory}
                           </p>
                         </td>
-                        <td className="font-mono-tabular px-4 py-3 text-slate-700 whitespace-nowrap">
+                        <td className="font-mono-tabular px-4 py-3 align-middle text-slate-700 whitespace-nowrap">
                           Babak {m.round} · Meja {m.board}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-4 py-3 align-middle whitespace-nowrap">
                           <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
                             <span
                               aria-hidden="true"
-                              className={`inline-block h-3.5 w-3.5 rounded-xs border ${
+                              className={`inline-block h-3.5 w-3.5 shrink-0 rounded-xs border ${
                                 m.color === 'Putih'
                                   ? 'border-slate-400 bg-white'
                                   : 'border-slate-900 bg-[#0F2342]'
@@ -818,11 +844,11 @@ export function AthleteDetailView({
                             <span>{m.color}</span>
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 align-middle">
                           {(() => {
                             const oppParts = getPlayerDisplayParts(m.opponentName, athletes);
                             return (
-                              <div className="inline-flex flex-wrap items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 {oppParts.masterTitle && (
                                   <TitleBadge title={oppParts.masterTitle} />
                                 )}
@@ -834,7 +860,7 @@ export function AthleteDetailView({
                                   {oppParts.displayName}
                                 </button>
                                 {m.opponentSeed !== undefined && (
-                                  <span className="font-mono-tabular text-[11px] text-slate-400">
+                                  <span className="font-mono-tabular text-[11px] text-slate-400 whitespace-nowrap">
                                     (No. {m.opponentSeed})
                                   </span>
                                 )}
@@ -842,14 +868,18 @@ export function AthleteDetailView({
                             );
                           })()}
                         </td>
-                        <td className="font-mono-tabular px-4 py-3 text-center font-bold text-[#0F2342] whitespace-nowrap">
+                        <td className="font-mono-tabular px-4 py-3 text-center align-middle font-bold text-[#0F2342] whitespace-nowrap">
                           {m.result === '*' ? 'Berlangsung' : m.result}
                         </td>
-                        <td
-                          className={`px-4 py-3 text-right font-bold whitespace-nowrap ${outcomeColor}`}
-                        >
-                          {m.outcome}
-                          {m.isForfeit ? ' (WO · Tidak Dimainkan)' : ''}
+                        <td className="px-4 py-3 text-right align-middle">
+                          <span className={`block font-bold ${outcomeColor}`}>
+                            {m.outcome}
+                          </span>
+                          {m.isForfeit && (
+                            <span className="mt-0.5 block text-[11px] font-medium text-amber-700">
+                              WO · Tidak Dimainkan
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1018,6 +1048,8 @@ export function AthleteDetailView({
               </div>
             )}
         </section>
+      )}
+        </>
       )}
     </div>
   );

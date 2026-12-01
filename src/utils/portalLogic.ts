@@ -2012,6 +2012,12 @@ export function validatePortalBackup(jsonText: string): BackupValidationResult {
             Boolean(p && typeof p === 'object' && typeof p.id === 'string' && typeof p.imageUrl === 'string')
         )
       : undefined;
+    const validDeletedIds = Array.isArray(candidate.deletedAthleteIds)
+      ? candidate.deletedAthleteIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      : undefined;
+    const validDeletedNames = Array.isArray(candidate.deletedAthleteNames)
+      ? candidate.deletedAthleteNames.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      : undefined;
     return {
       valid: true,
       data: {
@@ -2024,6 +2030,8 @@ export function validatePortalBackup(jsonText: string): BackupValidationResult {
         tournaments: candidate.tournaments,
         news: candidate.news,
         ...(validHomePhotos ? { homePhotos: validHomePhotos } : {}),
+        ...(validDeletedIds && validDeletedIds.length > 0 ? { deletedAthleteIds: validDeletedIds } : {}),
+        ...(validDeletedNames && validDeletedNames.length > 0 ? { deletedAthleteNames: validDeletedNames } : {}),
       },
     };
   } catch {
@@ -2129,8 +2137,10 @@ export const OFFICIAL_COMMITTEE_ROLES_2026_2030: Record<string, string> = {
   'sahat sitanggang': 'Wakil Ketua 1 PERCASI Kota Batam',
   'agusta slamet': 'Wakil Ketua 2 PERCASI Kota Batam',
   'muh baihaqi': 'Sekretaris PERCASI Kota Batam',
+  'muhammad baihaqi': 'Sekretaris PERCASI Kota Batam',
   'william weekhai': 'Wakil Sekretaris 1 PERCASI Kota Batam',
-  'yurika f. angelia': 'Wakil Sekretaris PERCASI Kota Batam',
+  'yurika f. angelia': 'Wakil Sekretaris 2 PERCASI Kota Batam',
+  'yurika fauzia angelia': 'Wakil Sekretaris 2 PERCASI Kota Batam',
   'endi dariyusman': 'Bendahara PERCASI Kota Batam',
   'dendra sitohang': 'Wakil Bendahara PERCASI Kota Batam',
   fahrizal: 'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam',
@@ -2237,6 +2247,13 @@ export function buildAthleteShareUrl(
   return `${resolvedOrigin}${cleanPath}${hash}`;
 }
 
+const ATHLETE_SLUG_ALIASES: Record<string, string[]> = {
+  'muh-baihaqi': ['muh-baihaqi', 'muhammad-baihaqi'],
+  'muhammad-baihaqi': ['muhammad-baihaqi', 'muh-baihaqi'],
+  'yurika-f-angelia': ['yurika-f-angelia', 'yurika-fauzia-angelia'],
+  'yurika-fauzia-angelia': ['yurika-fauzia-angelia', 'yurika-f-angelia'],
+};
+
 export function resolveAthleteIdentifierFromSlug(
   rawSlug: string,
   athletes: Athlete[]
@@ -2256,11 +2273,14 @@ export function resolveAthleteIdentifierFromSlug(
     }
   }
   const normalizedSlug = createAthleteSlug(decoded);
-  const matchedAthlete = athletes.find(
-    (a) => createAthleteSlug(a.fullName) === normalizedSlug
-  );
-  if (matchedAthlete) {
-    return matchedAthlete.id;
+  const candidateSlugs = ATHLETE_SLUG_ALIASES[normalizedSlug] ?? [normalizedSlug];
+  for (const slugCandidate of candidateSlugs) {
+    const matchedAthlete = athletes.find(
+      (a) => createAthleteSlug(a.fullName) === slugCandidate
+    );
+    if (matchedAthlete) {
+      return matchedAthlete.id;
+    }
   }
   return decoded.replace(/-/g, ' ');
 }
@@ -2446,9 +2466,202 @@ export function formatPlayerNameWithMasterTitle(
   return `${trimmed}, ${resolvedTitle}`;
 }
 
+export interface ParticipantRename {
+  fromName: string;
+  toName: string;
+}
+
+export function applyParticipantRenamesToPortalData(
+  data: PortalData,
+  renames: ParticipantRename[]
+): PortalData {
+  const effectiveRenames: {
+    cleanFrom: string;
+    fromKey: string;
+    cleanTo: string;
+    toKey: string;
+  }[] = [];
+
+  renames.forEach((entry) => {
+    const cleanFrom = stripTitleSuffix(entry.fromName ?? '').trim();
+    const cleanTo = stripTitleSuffix(entry.toName ?? '').trim();
+    if (!cleanFrom || !cleanTo || cleanFrom === cleanTo) return;
+    const fromKey = normalizeAthleteName(cleanFrom);
+    const toKey = normalizeAthleteName(cleanTo);
+    if (!fromKey || !toKey || fromKey === 'bye' || toKey === 'bye') return;
+    effectiveRenames.push({ cleanFrom, fromKey, cleanTo, toKey });
+  });
+
+  if (effectiveRenames.length === 0) {
+    return data;
+  }
+
+  const resolveRenamedValue = (rawName: string): { changed: boolean; nextName: string; preservedSuffix?: string } => {
+    const trimmed = (rawName ?? '').trim();
+    if (!trimmed || trimmed.toUpperCase() === 'BYE') {
+      return { changed: false, nextName: rawName };
+    }
+    const cleanCurrent = stripTitleSuffix(trimmed);
+    let currentKey = normalizeAthleteName(cleanCurrent);
+    let resolvedName = cleanCurrent;
+    let changed = false;
+
+    for (const rule of effectiveRenames) {
+      if (currentKey === rule.fromKey || resolvedName === rule.cleanFrom) {
+        resolvedName = rule.cleanTo;
+        currentKey = rule.toKey;
+        changed = true;
+      }
+    }
+
+    if (!changed) {
+      return { changed: false, nextName: rawName };
+    }
+    const suffix = extractTitleSuffix(trimmed);
+    return {
+      changed: true,
+      nextName: resolvedName,
+      preservedSuffix: suffix,
+    };
+  };
+
+  const nextTournaments = data.tournaments.map((tournament) => {
+    let standingsChanged = false;
+    const nextStandings = tournament.standings.map((row) => {
+      const res = resolveRenamedValue(row.name);
+      if (!res.changed) return row;
+      standingsChanged = true;
+      const nextTitle =
+        row.title && row.title !== 'Non-Gelar'
+          ? row.title
+          : res.preservedSuffix ?? row.title;
+      return {
+        ...row,
+        name: res.nextName,
+        title: nextTitle,
+      };
+    });
+
+    let initialChanged = false;
+    const nextInitialRankings = tournament.initialRankings?.map((row) => {
+      const res = resolveRenamedValue(row.name);
+      if (!res.changed) return row;
+      initialChanged = true;
+      const nextTitle =
+        row.title && row.title !== 'Non-Gelar'
+          ? row.title
+          : res.preservedSuffix ?? row.title;
+      return {
+        ...row,
+        name: res.nextName,
+        ...(nextTitle ? { title: nextTitle } : {}),
+      };
+    });
+
+    let pairingsChanged = false;
+    const nextPairings = tournament.pairings.map((pairing) => {
+      const whiteRes = resolveRenamedValue(pairing.whiteName);
+      const blackRes = resolveRenamedValue(pairing.blackName);
+      if (!whiteRes.changed && !blackRes.changed) return pairing;
+      pairingsChanged = true;
+      const nextWhiteTitle =
+        pairing.whiteTitle && pairing.whiteTitle !== 'Non-Gelar'
+          ? pairing.whiteTitle
+          : whiteRes.preservedSuffix ?? pairing.whiteTitle;
+      const nextBlackTitle =
+        pairing.blackTitle && pairing.blackTitle !== 'Non-Gelar'
+          ? pairing.blackTitle
+          : blackRes.preservedSuffix ?? pairing.blackTitle;
+      return {
+        ...pairing,
+        whiteName: whiteRes.changed ? whiteRes.nextName : pairing.whiteName,
+        blackName: blackRes.changed ? blackRes.nextName : pairing.blackName,
+        ...(nextWhiteTitle ? { whiteTitle: nextWhiteTitle } : {}),
+        ...(nextBlackTitle ? { blackTitle: nextBlackTitle } : {}),
+      };
+    });
+
+    if (!standingsChanged && !initialChanged && !pairingsChanged) {
+      return tournament;
+    }
+
+    return {
+      ...tournament,
+      standings: nextStandings,
+      ...(nextInitialRankings ? { initialRankings: nextInitialRankings } : {}),
+      pairings: nextPairings,
+    };
+  });
+
+  // Update athletes in-place or merge duplicates cleanly
+  let workingAthletes = data.athletes.map((a) => ({ ...a }));
+  for (const rule of effectiveRenames) {
+    const oldIdx = workingAthletes.findIndex(
+      (a) =>
+        normalizeAthleteName(a.fullName) === rule.fromKey ||
+        stripTitleSuffix(a.fullName) === rule.cleanFrom
+    );
+    if (oldIdx < 0) continue;
+
+    const existingTargetIdx = workingAthletes.findIndex(
+      (a, idx) =>
+        idx !== oldIdx && normalizeAthleteName(a.fullName) === rule.toKey
+    );
+
+    if (existingTargetIdx < 0) {
+      workingAthletes[oldIdx] = {
+        ...workingAthletes[oldIdx],
+        fullName: rule.cleanTo,
+      };
+    } else {
+      const oldAth = workingAthletes[oldIdx];
+      const targetAth = workingAthletes[existingTargetIdx];
+      const preferOld =
+        oldAth.id.startsWith('ath-') &&
+        !oldAth.id.startsWith('ath-sync-') &&
+        !oldAth.id.startsWith('ath-trn-') &&
+        targetAth.id.startsWith('ath-trn-');
+      const primary = preferOld ? oldAth : targetAth;
+      const secondary = preferOld ? targetAth : oldAth;
+      const merged: Athlete = {
+        ...secondary,
+        ...primary,
+        fullName: rule.cleanTo,
+        title:
+          primary.title !== 'Non-Gelar' ? primary.title : secondary.title,
+        coachTitle: primary.coachTitle ?? secondary.coachTitle,
+        arbiterTitle: primary.arbiterTitle ?? secondary.arbiterTitle,
+        committeeRole: primary.committeeRole ?? secondary.committeeRole,
+        photoUrl: primary.photoUrl ?? secondary.photoUrl,
+        birthDate: primary.birthDate ?? secondary.birthDate,
+        birthYear: primary.birthYear ?? secondary.birthYear,
+        ratings: {
+          standard: Math.max(primary.ratings.standard, secondary.ratings.standard),
+          rapid: Math.max(primary.ratings.rapid, secondary.ratings.rapid),
+          blitz: Math.max(primary.ratings.blitz, secondary.ratings.blitz),
+        },
+        tournamentHistory:
+          primary.tournamentHistory.length >= secondary.tournamentHistory.length
+            ? primary.tournamentHistory
+            : secondary.tournamentHistory,
+      };
+      workingAthletes = workingAthletes
+        .map((a) => (a.id === primary.id ? merged : a))
+        .filter((a) => a.id !== secondary.id);
+    }
+  }
+
+  return {
+    ...data,
+    athletes: workingAthletes,
+    tournaments: nextTournaments,
+  };
+}
+
 export function syncAthletesFromTournaments(
   athletes: Athlete[],
-  tournaments: Tournament[]
+  tournaments: Tournament[],
+  excludedNames?: Set<string>
 ): Athlete[] {
   const seenKeys = new Set<string>(
     athletes.map((a) => normalizeAthleteName(a.fullName)).filter(Boolean)
@@ -2494,6 +2707,7 @@ export function syncAthletesFromTournaments(
       const cleanDisplayName = stripTitleSuffix(params.rawName);
       const key = normalizeAthleteName(cleanDisplayName);
       if (!key || key === 'bye') return;
+      if (excludedNames?.has(key)) return;
       if (seenKeys.has(key)) return;
       seenKeys.add(key);
 

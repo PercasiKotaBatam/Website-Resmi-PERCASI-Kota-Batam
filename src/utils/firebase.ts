@@ -329,6 +329,8 @@ export interface CloudPortalMetaDoc {
   updatedByEmail?: string;
   athletesCount: number;
   tournamentsCount: number;
+  deletedAthleteIds?: string[];
+  deletedAthleteNames?: string[];
 }
 
 export async function checkIsFirebaseAdmin(user: User | null): Promise<boolean> {
@@ -491,6 +493,13 @@ export async function fetchCloudPortalData(): Promise<PortalData | null> {
     .map((d) => d.data() as HomePhoto)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
+  const deletedAthleteIds = Array.isArray(meta.deletedAthleteIds)
+    ? meta.deletedAthleteIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+    : [];
+  const deletedAthleteNames = Array.isArray(meta.deletedAthleteNames)
+    ? meta.deletedAthleteNames.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+    : [];
+
   return {
     version: meta.version || '2.0',
     updatedAt: meta.updatedAt || new Date().toISOString(),
@@ -498,6 +507,8 @@ export async function fetchCloudPortalData(): Promise<PortalData | null> {
     tournaments,
     news,
     ...(homePhotos.length > 0 ? { homePhotos } : {}),
+    ...(deletedAthleteIds.length > 0 ? { deletedAthleteIds } : {}),
+    ...(deletedAthleteNames.length > 0 ? { deletedAthleteNames } : {}),
   };
 }
 
@@ -703,6 +714,21 @@ export async function publishPortalDataToCloud(
     }
   });
 
+  const cleanDeletedIds = Array.from(
+    new Set(
+      (nextData.deletedAthleteIds ?? [])
+        .map((id) => sanitizeDocId(id, 'ath'))
+        .filter(Boolean)
+    )
+  ).slice(0, 2000);
+  const cleanDeletedNames = Array.from(
+    new Set(
+      (nextData.deletedAthleteNames ?? [])
+        .map((name) => String(name).trim().slice(0, 160))
+        .filter(Boolean)
+    )
+  ).slice(0, 2000);
+
   const metaDoc: CloudPortalMetaDoc = {
     version: (nextData.version || '2.0').slice(0, 20),
     updatedAt: (nextData.updatedAt || new Date().toISOString()).slice(0, 64),
@@ -710,6 +736,8 @@ export async function publishPortalDataToCloud(
     updatedByEmail: (user.email || BOOTSTRAPPED_ADMIN_EMAIL).slice(0, 200),
     athletesCount: nextAthletes.length,
     tournamentsCount: nextTournaments.length,
+    deletedAthleteIds: cleanDeletedIds,
+    deletedAthleteNames: cleanDeletedNames,
   };
 
   mutations.push({

@@ -22,14 +22,22 @@ const ADVISORY_GROUPS = [
   },
 ];
 
-const EXECUTIVE_BOARD = [
+const EXECUTIVE_BOARD: { role: string; name: string; href?: string }[] = [
   { role: 'Ketua', name: 'Niko Nixon Situmorang, S.H., M.H.' },
   { role: 'Ketua Harian', name: 'Edison Saragih' },
   { role: 'Wakil Ketua 1', name: 'Sahat Sitanggang, MN, PNP' },
   { role: 'Wakil Ketua 2', name: 'Agusta Slamet' },
-  { role: 'Sekretaris', name: 'Muh Baihaqi' },
+  {
+    role: 'Sekretaris',
+    name: 'Muhammad Baihaqi',
+    href: 'https://percasikotabatam.github.io/Website-Resmi-PERCASI-Kota-Batam/#atlet/muh-baihaqi',
+  },
   { role: 'Wakil Sekretaris 1', name: 'William Weekhai, AIM, DI, WNP' },
-  { role: 'Wakil Sekretaris', name: 'Yurika F. Angelia' },
+  {
+    role: 'Wakil Sekretaris 2',
+    name: 'Yurika Fauzia Angelia',
+    href: 'https://percasikotabatam.github.io/Website-Resmi-PERCASI-Kota-Batam/#atlet/yurika-fauzia-angelia',
+  },
   { role: 'Bendahara', name: 'Endi Dariyusman' },
   { role: 'Wakil Bendahara', name: 'Dendra Sitohang' },
 ];
@@ -204,7 +212,19 @@ export function AboutView({ athletes = [], onSelectAthlete }: AboutViewProps) {
                         {item.role}
                       </span>
                       <span className="text-sm font-bold text-slate-900 sm:text-right">
-                        {renderLinkedName(item.name, 'sm:text-right')}
+                        {item.href ? (
+                          <a
+                            href={item.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-slate-900 hover:text-[#0F2342] hover:underline sm:text-right"
+                          >
+                            <span>{item.name}</span>
+                            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                          </a>
+                        ) : (
+                          renderLinkedName(item.name, 'sm:text-right')
+                        )}
                       </span>
                     </div>
                   ))}

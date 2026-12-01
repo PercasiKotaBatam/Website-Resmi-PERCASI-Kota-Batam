@@ -227,4 +227,6 @@ export interface PortalData {
   tournaments: Tournament[];
   news: NewsArticle[];
   homePhotos?: HomePhoto[];
+  deletedAthleteIds?: string[];
+  deletedAthleteNames?: string[];
 }

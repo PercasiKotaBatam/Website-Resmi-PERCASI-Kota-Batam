@@ -19,6 +19,7 @@ import {
   parseStandingsCsv,
   parseStandingsExcelBuffer,
   parseStandingsJson,
+  type ParticipantRename,
   resolvePlayerMasterTitle,
   stripTitleSuffix,
 } from '../utils/portalLogic';
@@ -29,12 +30,17 @@ interface UploadTournamentModalProps {
   editingTournament?: Tournament | null;
   athletes?: Athlete[];
   onClose: () => void;
-  onSaveTournament: (tournament: Tournament, isEdit: boolean) => void;
+  onSaveTournament: (
+    tournament: Tournament,
+    isEdit: boolean,
+    renames?: ParticipantRename[]
+  ) => void;
 }
 
 type StandingExtraMeta = Pick<StandingEntry, 'category' | 'de'>;
 
 interface EditableRow {
+  originalName?: string;
   rank: string;
   sNo: string;
   title: string;
@@ -52,6 +58,7 @@ interface EditableRow {
 }
 
 const DEFAULT_ROW: EditableRow = {
+  originalName: '',
   rank: '1',
   sNo: '1',
   title: 'Non-Gelar',
@@ -125,11 +132,14 @@ export function UploadTournamentModal({
       setChiefArbiter(editingTournament.chiefArbiter);
       setDescription(editingTournament.description);
       setRows(
-        editingTournament.standings.map((s, idx) => ({
-          rank: String(s.rank),
-          sNo: s.sNo !== undefined ? String(s.sNo) : String(idx + 1),
-          title: s.title,
-          name: stripTitleSuffix(s.name),
+        editingTournament.standings.map((s, idx) => {
+          const cleanName = stripTitleSuffix(s.name);
+          return {
+            originalName: cleanName,
+            rank: String(s.rank),
+            sNo: s.sNo !== undefined ? String(s.sNo) : String(idx + 1),
+            title: s.title,
+            name: cleanName,
           rating: s.rating !== undefined ? String(s.rating) : '0',
           fed: s.fed ?? 'INA',
           club: s.club ?? '-',
@@ -143,7 +153,8 @@ export function UploadTournamentModal({
             category: s.category,
             de: s.de,
           },
-        }))
+          };
+        })
       );
       setDraftPairings(editingTournament.pairings ?? []);
       const existingMaxRound =
@@ -348,6 +359,7 @@ export function UploadTournamentModal({
     }
 
     let finalStandings: StandingEntry[] = [];
+    const collectedRenames: ParticipantRename[] = [];
 
     if (inputMethod === 'file') {
       if (parseErrors.length > 0) {
@@ -398,6 +410,17 @@ export function UploadTournamentModal({
           resolvePlayerMasterTitle(r.name, athletes, r.title) ??
           (r.title.trim() || 'Non-Gelar');
         const cleanPlayerName = stripTitleSuffix(r.name.trim()) || r.name.trim();
+        if (
+          r.originalName &&
+          r.originalName.toUpperCase() !== 'BYE' &&
+          cleanPlayerName.toUpperCase() !== 'BYE' &&
+          r.originalName !== cleanPlayerName
+        ) {
+          collectedRenames.push({
+            fromName: r.originalName,
+            toName: cleanPlayerName,
+          });
+        }
 
         const entry: StandingEntry = {
           ...(r.meta ?? {}),
@@ -458,7 +481,7 @@ export function UploadTournamentModal({
       pairings: draftPairings,
     };
 
-    onSaveTournament(savedTournament, isEdit);
+    onSaveTournament(savedTournament, isEdit, collectedRenames);
     setName('');
     setDescription('');
     setRawText('');

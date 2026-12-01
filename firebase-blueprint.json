@@ -36,6 +36,14 @@
         "tournamentsCount": {
           "type": "number",
           "description": "Jumlah total turnamen terdaftar"
+        },
+        "deletedAthleteIds": {
+          "type": "array",
+          "description": "Daftar ID anggota yang dihapus oleh Admin agar tidak muncul kembali dari seed"
+        },
+        "deletedAthleteNames": {
+          "type": "array",
+          "description": "Daftar nama ternormalisasi anggota yang dihapus oleh Admin agar tidak dibuat ulang otomatis dari data turnamen"
         }
       },
       "required": ["version", "updatedAt", "updatedByUid", "athletesCount", "tournamentsCount"]

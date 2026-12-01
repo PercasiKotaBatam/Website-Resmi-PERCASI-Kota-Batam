@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
 import {
+  applyParticipantRenamesToPortalData,
   ARBITER_TITLE_OPTIONS,
   buildAthleteDetailProfile,
   buildAthleteHash,
@@ -75,6 +76,12 @@ import {
   SEED_TOURNAMENTS,
 } from '../data/seedData';
 import { loadPortalData, migratePortalData, savePortalData } from './storage';
+import {
+  buildTournamentExportFilename,
+  generateTournamentDocHtml,
+  generateTournamentExcelBytes,
+  generateTournamentPdfBytes,
+} from './tournamentExport';
 import type { Athlete, PortalData } from '../types/chess';
 
 const SAMPLE_ATHLETES: Athlete[] = [
@@ -2026,6 +2033,266 @@ test('validatePortalBackup and migratePortalData preserve and sort homePhotos', 
     ['hero-main', 'photo-second']
   );
 });
+
+test('Deleted seeded and tournament-synced members stay deleted across validatePortalBackup, savePortalData, and migratePortalData', () => {
+  const firdausTournament = SEED_TOURNAMENTS.find((t) => t.id === 'trn-kejurkot-2026')!;
+  const tournamentWithGuest = {
+    ...firdausTournament,
+    standings: [
+      ...firdausTournament.standings,
+      {
+        rank: firdausTournament.standings.length + 1,
+        title: '',
+        name: 'Peserta Turnamen Uji Hapus',
+        club: 'Batam Kota',
+        points: 1.5,
+        buchholz: 10,
+        ratingChange: 0,
+      },
+    ],
+  };
+  const syncedSeed = syncAthletesFromTournaments(SEED_ATHLETES, [tournamentWithGuest]);
+  const participant = syncedSeed.find(
+    (a) => normalizeAthleteName(a.fullName) === 'peserta turnamen uji hapus'
+  );
+  assert.ok(participant, 'Expected synced participant to be generated');
+
+  const seededTarget = SEED_ATHLETES.find((a) => a.id === 'ath-05')!;
+  const remainingAthletes = syncedSeed.filter(
+    (a) => a.id !== seededTarget.id && a.id !== participant.id
+  );
+  const deletedPortal: PortalData = {
+    ...SEED_PORTAL_DATA,
+    tournaments: SEED_TOURNAMENTS.map((t) =>
+      t.id === 'trn-kejurkot-2026' ? tournamentWithGuest : t
+    ),
+    athletes: remainingAthletes,
+    deletedAthleteIds: [seededTarget.id, participant.id],
+    deletedAthleteNames: [
+      normalizeAthleteName(seededTarget.fullName),
+      normalizeAthleteName(participant.fullName),
+    ],
+  };
+
+  const backupJson = JSON.stringify(deletedPortal);
+  const validation = validatePortalBackup(backupJson);
+  assert.equal(validation.valid, true);
+  assert.deepEqual(validation.data?.deletedAthleteIds, [seededTarget.id, participant.id]);
+
+  const saved = savePortalData(validation.data!, true);
+  const migrated = migratePortalData(saved);
+  assert.equal(
+    migrated.athletes.some((a) => a.id === seededTarget.id),
+    false,
+    'Deleted seeded athlete must not be resurrected by SEED_ATHLETES fallback'
+  );
+  assert.equal(
+    migrated.athletes.some((a) => normalizeAthleteName(a.fullName) === normalizeAthleteName(participant.fullName)),
+    false,
+    'Deleted tournament participant must not be resurrected by syncAthletesFromTournaments'
+  );
+});
+
+test('Muhammad Baihaqi and Yurika Fauzia Angelia seed metadata, legacy upgrade, and slug aliases resolve accurately', () => {
+  const sekSeed = SEED_ATHLETES.find((a) => a.id === 'ath-pengurus-sek');
+  const ws2Seed = SEED_ATHLETES.find((a) => a.id === 'ath-pengurus-ws2');
+  assert.equal(sekSeed?.fullName, 'Muhammad Baihaqi');
+  assert.equal(ws2Seed?.fullName, 'Yurika Fauzia Angelia');
+  assert.equal(ws2Seed?.committeeRole, 'Wakil Sekretaris 2 PERCASI Kota Batam');
+
+  assert.equal(resolveAthleteIdentifierFromSlug('muh-baihaqi', SEED_ATHLETES), 'ath-pengurus-sek');
+  assert.equal(resolveAthleteIdentifierFromSlug('muhammad-baihaqi', SEED_ATHLETES), 'ath-pengurus-sek');
+  assert.equal(resolveAthleteIdentifierFromSlug('yurika-fauzia-angelia', SEED_ATHLETES), 'ath-pengurus-ws2');
+  assert.equal(resolveAthleteIdentifierFromSlug('yurika-f-angelia', SEED_ATHLETES), 'ath-pengurus-ws2');
+
+  const legacyCloudSnapshot: PortalData = {
+    ...SEED_PORTAL_DATA,
+    athletes: SEED_ATHLETES.map((a) => {
+      if (a.id === 'ath-pengurus-sek') return { ...a, fullName: 'Muh Baihaqi' };
+      if (a.id === 'ath-pengurus-ws2') {
+        return {
+          ...a,
+          fullName: 'Yurika F. Angelia',
+          committeeRole: 'Wakil Sekretaris PERCASI Kota Batam',
+        };
+      }
+      return a;
+    }),
+  };
+  const upgraded = migratePortalData(legacyCloudSnapshot);
+  assert.equal(
+    upgraded.athletes.find((a) => a.id === 'ath-pengurus-sek')?.fullName,
+    'Muhammad Baihaqi'
+  );
+  assert.equal(
+    upgraded.athletes.find((a) => a.id === 'ath-pengurus-ws2')?.fullName,
+    'Yurika Fauzia Angelia'
+  );
+  assert.equal(
+    upgraded.athletes.find((a) => a.id === 'ath-pengurus-ws2')?.committeeRole,
+    'Wakil Sekretaris 2 PERCASI Kota Batam'
+  );
+});
+
+test('Tournament export generators produce valid .xlsx, .doc, and .pdf files for standings, single round, and full report', () => {
+  const firdaus = SEED_TOURNAMENTS.find((t) => t.id === 'trn-kejurkot-2026')!;
+  assert.equal(
+    buildTournamentExportFilename(firdaus.name, 'round:1', 'pdf'),
+    'firdaus-cup-2026-babak-1.pdf'
+  );
+  assert.equal(
+    buildTournamentExportFilename(firdaus.name, 'standings', 'doc'),
+    'firdaus-cup-2026-klasemen-akhir.doc'
+  );
+  assert.equal(
+    buildTournamentExportFilename(firdaus.name, 'full', 'xlsx'),
+    'firdaus-cup-2026-laporan-lengkap.xlsx'
+  );
+
+  // Excel round 1 & full
+  const round1Xlsx = generateTournamentExcelBytes(firdaus, 'round:1', SEED_ATHLETES);
+  const wbRound = XLSX.read(round1Xlsx, { type: 'array' });
+  assert.deepEqual(wbRound.SheetNames, ['Babak 1']);
+
+  const fullXlsx = generateTournamentExcelBytes(firdaus, 'full', SEED_ATHLETES);
+  const wbFull = XLSX.read(fullXlsx, { type: 'array' });
+  assert.equal(wbFull.SheetNames[0], 'Klasemen Akhir');
+  assert.ok(wbFull.SheetNames.includes('Babak 1'));
+  assert.ok(wbFull.SheetNames.includes('Peringkat Awal'));
+
+  // Word HTML (.doc)
+  const standingsDoc = generateTournamentDocHtml(firdaus, 'standings', SEED_ATHLETES);
+  assert.match(standingsDoc, /Klasemen Akhir/);
+  assert.match(standingsDoc, /<table[\s>]/);
+
+  const roundDoc = generateTournamentDocHtml(firdaus, 'round:2', SEED_ATHLETES);
+  assert.match(roundDoc, /Babak 2/);
+
+  // PDF (%PDF header)
+  const pdfStandings = generateTournamentPdfBytes(firdaus, 'standings', SEED_ATHLETES);
+  assert.ok(pdfStandings.byteLength > 500);
+  const pdfSignature = String.fromCharCode(...pdfStandings.slice(0, 4));
+  assert.equal(pdfSignature, '%PDF');
+
+  const pdfRound1 = generateTournamentPdfBytes(firdaus, 'round:1', SEED_ATHLETES);
+  assert.equal(String.fromCharCode(...pdfRound1.slice(0, 4)), '%PDF');
+});
+
+test('applyParticipantRenamesToPortalData propagates name edits across rounds, standings, initial rankings, and athlete profiles without duplicates', () => {
+  const baseData: PortalData = {
+    ...SEED_PORTAL_DATA,
+    athletes: SEED_ATHLETES.map((a) => ({ ...a })),
+    tournaments: SEED_TOURNAMENTS.map((t) => ({
+      ...t,
+      standings: t.standings.map((s) => ({ ...s })),
+      initialRankings: t.initialRankings?.map((r) => ({ ...r })),
+      pairings: t.pairings.map((p) => ({ ...p })),
+    })),
+  };
+
+  const suhandriId = baseData.athletes.find(
+    (a) => normalizeAthleteName(a.fullName) === 'suhandri'
+  )?.id;
+  assert.ok(suhandriId);
+
+  // 1) Rename from Klasemen Akhir -> updates all rounds (1..7), initialRankings, and Athlete record in-place
+  const afterStandingsEdit = applyParticipantRenamesToPortalData(baseData, [
+    { fromName: 'Suhandri', toName: 'Suhandri M.' },
+  ]);
+  const firdausAfter1 = afterStandingsEdit.tournaments.find(
+    (t) => t.id === 'trn-kejurkot-2026'
+  )!;
+  assert.equal(
+    firdausAfter1.pairings.filter((p) => p.round === 1 && p.whiteName === 'Suhandri M.').length,
+    1
+  );
+  assert.equal(
+    firdausAfter1.pairings.filter((p) => p.round === 2 && p.blackName === 'Suhandri M.').length,
+    1
+  );
+  assert.equal(
+    firdausAfter1.pairings.some(
+      (p) => normalizeAthleteName(p.whiteName) === 'suhandri' || normalizeAthleteName(p.blackName) === 'suhandri'
+    ),
+    false
+  );
+  assert.equal(
+    firdausAfter1.initialRankings?.find((r) => r.sNo === 4)?.name,
+    'Suhandri M.'
+  );
+  assert.equal(
+    afterStandingsEdit.athletes.find((a) => a.id === suhandriId)?.fullName,
+    'Suhandri M.'
+  );
+  // Darwin Cup initialRankings also updated
+  const darwinAfter1 = afterStandingsEdit.tournaments.find(
+    (t) => t.id === 'trn-darwin-cup-2026'
+  )!;
+  assert.equal(
+    darwinAfter1.initialRankings?.find((r) => r.sNo === 4)?.name,
+    'Suhandri M.'
+  );
+
+  // 2) Rename from Round 1 -> updates Klasemen Akhir, Round 2..7, initialRankings, and Athlete profile
+  const afterRoundEdit = applyParticipantRenamesToPortalData(afterStandingsEdit, [
+    { fromName: 'Suhandri M.', toName: 'Suhandri S.Pd.' },
+  ]);
+  const firdausAfter2 = afterRoundEdit.tournaments.find(
+    (t) => t.id === 'trn-kejurkot-2026'
+  )!;
+  assert.equal(firdausAfter2.standings[0]?.name, 'Suhandri S.Pd.');
+  assert.equal(
+    firdausAfter2.pairings.some((p) => p.round === 7 && p.whiteName === 'Suhandri S.Pd.'),
+    true
+  );
+  assert.equal(
+    afterRoundEdit.athletes.find((a) => a.id === suhandriId)?.fullName,
+    'Suhandri S.Pd.'
+  );
+  const syncedAthletes = syncAthletesFromTournaments(
+    afterRoundEdit.athletes,
+    afterRoundEdit.tournaments
+  );
+  assert.equal(
+    syncedAthletes.filter((a) => normalizeAthleteName(a.fullName).startsWith('suhandri')).length,
+    1
+  );
+
+  // 3) Rename onto another existing athlete merges duplicate ath-trn-* profile cleanly
+  const withGuest: PortalData = {
+    ...afterRoundEdit,
+    athletes: [
+      ...afterRoundEdit.athletes,
+      {
+        id: 'ath-trn-pemain-tamu',
+        fullName: 'Pemain Tamu',
+        title: 'Non-Gelar',
+        category: 'Senior',
+        gender: 'Putra',
+        club: 'Batam',
+        district: 'Batam Kota',
+        ratings: { standard: 1500, rapid: 1500, blitz: 1500 },
+        bio: 'Auto',
+        federationStatus: 'Atlet',
+        tournamentHistory: [],
+      },
+    ],
+  };
+  const mergedResult = applyParticipantRenamesToPortalData(withGuest, [
+    { fromName: 'Suhandri S.Pd.', toName: 'Pemain Tamu' },
+  ]);
+  assert.equal(
+    mergedResult.athletes.filter((a) => normalizeAthleteName(a.fullName) === 'pemain tamu').length,
+    1
+  );
+  const surviving = mergedResult.athletes.find(
+    (a) => normalizeAthleteName(a.fullName) === 'pemain tamu'
+  )!;
+  assert.equal(surviving.id, suhandriId);
+  assert.equal(surviving.ratings.rapid, 1992);
+});
+
+
 
 
 

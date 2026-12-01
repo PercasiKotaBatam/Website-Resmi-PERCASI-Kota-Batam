@@ -7,7 +7,9 @@ import {
   MapPin,
   QrCode,
   ShieldCheck,
+  Trash2,
   Trophy,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Athlete } from '../types/chess';
@@ -33,6 +35,7 @@ interface AthleteDetailViewProps {
   onBack: () => void;
   onSelectAthlete: (identifier: string) => void;
   onEditMember: (athlete: Athlete) => void;
+  onDeleteMember?: (athlete: Athlete) => void;
   onSelectTournament: (tournamentId: string) => void;
 }
 
@@ -136,12 +139,14 @@ export function AthleteDetailView({
   onBack,
   onSelectAthlete,
   onEditMember,
+  onDeleteMember,
   onSelectTournament,
 }: AthleteDetailViewProps) {
   const [matchFilter, setMatchFilter] = useState<
     'Semua' | 'Dimainkan' | 'WO' | 'Putih' | 'Hitam'
   >('Semua');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const shareInputRef = useRef<HTMLInputElement | null>(null);
 
   const profile = useMemo(
@@ -152,6 +157,7 @@ export function AthleteDetailView({
   useEffect(() => {
     setCopiedLink(false);
     setMatchFilter('Semua');
+    setConfirmDeleteOpen(false);
   }, [athleteIdentifier]);
 
   const shareUrl = useMemo(
@@ -226,21 +232,95 @@ export function AthleteDetailView({
           <span>{backLabel}</span>
         </button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {isAdminMode && profile.registeredAthlete && (
-            <button
-              type="button"
-              onClick={() => onEditMember(profile.registeredAthlete!)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#0F2342] px-4 text-xs font-bold text-white transition-colors hover:bg-[#173360] whitespace-nowrap shrink-0"
-            >
-              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {isPengurusOnly ? 'Edit Profil Pengurus' : 'Edit Profil Atlet'}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onEditMember(profile.registeredAthlete!)}
+                className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#0F2342] px-4 text-xs font-bold text-white transition-colors hover:bg-[#173360] whitespace-nowrap shrink-0"
+              >
+                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {isPengurusOnly ? 'Edit Profil Pengurus' : 'Edit Profil Atlet'}
+                </span>
+              </button>
+              {onDeleteMember && (
+                <button
+                  type="button"
+                  data-testid="detail-delete-member-btn"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-4 text-xs font-bold text-[#B91C1C] transition-colors hover:bg-red-100 whitespace-nowrap shrink-0"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Hapus Anggota</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
+
+      {confirmDeleteOpen && profile.registeredAthlete && onDeleteMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setConfirmDeleteOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="detail-delete-member-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h3
+                id="detail-delete-member-title"
+                className="text-base font-extrabold text-[#0F2342]"
+              >
+                Hapus Anggota?
+              </h3>
+              <button
+                type="button"
+                aria-label="Tutup dialog konfirmasi hapus"
+                onClick={() => setConfirmDeleteOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-sm text-slate-700">
+              <p>
+                Apakah Anda yakin ingin menghapus{' '}
+                <strong className="text-slate-900">
+                  {profile.registeredAthlete.fullName}
+                </strong>{' '}
+                dari daftar keanggotaan PERCASI Kota Batam?
+              </p>
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOpen(false)}
+                  className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteMember(profile.registeredAthlete!);
+                    setConfirmDeleteOpen(false);
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#B91C1C] px-4 text-xs font-bold text-white hover:bg-red-800"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ya, Hapus Anggota</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Athlete Identity Header */}
       <section

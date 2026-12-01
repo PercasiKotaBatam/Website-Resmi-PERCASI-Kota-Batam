@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ImagePlus,
   MapPin,
+  Pencil,
   RotateCcw,
   Search,
   Star,
@@ -54,6 +55,11 @@ const RATING_TABS: { id: RatingCategory; label: string }[] = [
 ];
 
 const DEFAULT_HERO_CAPTION = 'Arena Pertandingan Resmi Pengkot PERCASI Kota Batam';
+const DEFAULT_HERO_SENTINEL = '__default_hero__';
+
+function resolveHomePhotoSrc(imageUrl: string): string {
+  return imageUrl === DEFAULT_HERO_SENTINEL ? heroOfficialPhoto : imageUrl;
+}
 
 export function HomeView({
   athletes,
@@ -71,6 +77,10 @@ export function HomeView({
   const [topTab, setTopTab] = useState<RatingCategory>('standard');
   const [heroImgError, setHeroImgError] = useState(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [isAutoPlayPaused, setIsAutoPlayPaused] = useState(false);
+
+  const [editingCaption, setEditingCaption] = useState(false);
+  const [inlineCaptionDraft, setInlineCaptionDraft] = useState('');
 
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [photoModalMode, setPhotoModalMode] = useState<'replace' | 'add'>('add');
@@ -107,6 +117,27 @@ export function HomeView({
   useEffect(() => {
     setHeroImgError(false);
   }, [activeSlide?.imageUrl]);
+
+  useEffect(() => {
+    if (!isAdminMode) {
+      setEditingCaption(false);
+    }
+  }, [isAdminMode]);
+
+  useEffect(() => {
+    if (
+      heroSlides.length <= 1 ||
+      photoModalOpen ||
+      editingCaption ||
+      isAutoPlayPaused
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setActiveSlideIdx((prev) => (prev + 1) % heroSlides.length);
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [heroSlides.length, photoModalOpen, editingCaption, isAutoPlayPaused, safeSlideIdx]);
 
   useEffect(() => {
     if (!photoModalOpen) return;
@@ -163,6 +194,39 @@ export function HomeView({
     }
   };
 
+  const openStartEditCaption = () => {
+    setInlineCaptionDraft(activeSlide?.caption || DEFAULT_HERO_CAPTION);
+    setEditingCaption(true);
+  };
+
+  const handleSaveInlineCaption = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateHomePhotos) return;
+    const cleanCaption =
+      inlineCaptionDraft.trim().slice(0, 240) || DEFAULT_HERO_CAPTION;
+    const nowIso = new Date().toISOString();
+
+    if (orderedHomePhotos.length === 0) {
+      onUpdateHomePhotos([
+        {
+          id: 'hero-main',
+          imageUrl: DEFAULT_HERO_SENTINEL,
+          caption: cleanCaption,
+          order: 0,
+          createdAt: nowIso,
+        },
+      ]);
+      setActiveSlideIdx(0);
+    } else {
+      const targetId = activeSlide?.id;
+      const next = orderedHomePhotos.map((p) =>
+        p.id === targetId ? { ...p, caption: cleanCaption } : p
+      );
+      onUpdateHomePhotos(next);
+    }
+    setEditingCaption(false);
+  };
+
   const handleSaveHomePhotoModal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!onUpdateHomePhotos) return;
@@ -175,14 +239,26 @@ export function HomeView({
     const nowIso = new Date().toISOString();
 
     if (photoModalMode === 'add') {
+      const baseSlides: HomePhoto[] =
+        orderedHomePhotos.length > 0
+          ? orderedHomePhotos
+          : [
+              {
+                id: 'hero-main',
+                imageUrl: DEFAULT_HERO_SENTINEL,
+                caption: DEFAULT_HERO_CAPTION,
+                order: 0,
+                createdAt: nowIso,
+              },
+            ];
       const newPhoto: HomePhoto = {
         id: `photo-${Date.now()}`,
         imageUrl: draftImageUrl,
         caption: cleanCaption,
-        order: orderedHomePhotos.length,
+        order: baseSlides.length,
         createdAt: nowIso,
       };
-      const next = [...orderedHomePhotos, newPhoto].map((p, idx) => ({
+      const next = [...baseSlides, newPhoto].map((p, idx) => ({
         ...p,
         order: idx,
       }));
@@ -207,7 +283,8 @@ export function HomeView({
         order: 0,
         createdAt: nowIso,
       };
-      const next = [replacement, ...orderedHomePhotos].map((p, idx) => ({
+      const remaining = orderedHomePhotos.filter((p) => p.id !== 'hero-main');
+      const next = [replacement, ...remaining].map((p, idx) => ({
         ...p,
         order: idx,
       }));
@@ -469,23 +546,42 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="relative min-h-[260px] overflow-hidden rounded-lg border border-white/15 bg-[#09172E] lg:col-span-5">
-            {!heroImgError && activeSlide?.imageUrl ? (
-              <img
-                src={activeSlide.imageUrl}
-                alt={activeSlide.caption || DEFAULT_HERO_CAPTION}
-                referrerPolicy="no-referrer"
-                onError={() => setHeroImgError(true)}
-                className="h-64 w-full object-cover lg:h-full"
-              />
-            ) : (
-              <div className="flex h-64 w-full flex-col items-center justify-center bg-[#09172E] p-6 text-center lg:h-full">
-                <Trophy className="h-10 w-10 text-amber-400" aria-hidden="true" />
-                <p className="mt-2 text-sm font-semibold text-white">
-                  PERCASI Kota Batam 2026
-                </p>
-              </div>
-            )}
+          <div
+            data-testid="home-hero-slideshow"
+            className="relative min-h-[260px] overflow-hidden rounded-lg border border-white/15 bg-[#09172E] lg:col-span-5"
+          >
+            <div className="relative h-64 w-full lg:h-full">
+              {heroSlides.map((slide, idx) => {
+                const isActive = idx === safeSlideIdx;
+                const src = resolveHomePhotoSrc(slide.imageUrl);
+                return (
+                  <div
+                    key={slide.id}
+                    aria-hidden={!isActive}
+                    className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                      isActive ? 'z-0 opacity-100' : 'pointer-events-none z-0 opacity-0'
+                    }`}
+                  >
+                    {!heroImgError && src ? (
+                      <img
+                        src={src}
+                        alt={slide.caption || DEFAULT_HERO_CAPTION}
+                        referrerPolicy="no-referrer"
+                        onError={() => setHeroImgError(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-[#09172E] p-6 text-center">
+                        <Trophy className="h-10 w-10 text-amber-400" aria-hidden="true" />
+                        <p className="mt-2 text-sm font-semibold text-white">
+                          PERCASI Kota Batam 2026
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
             {isAdminMode && (
               <div className="absolute top-3 right-3 z-20 flex flex-wrap items-center gap-1.5">
@@ -515,11 +611,13 @@ export function HomeView({
                 <button
                   type="button"
                   aria-label="Foto sebelumnya"
-                  onClick={() =>
+                  data-testid="home-slide-prev-btn"
+                  onClick={() => {
+                    setEditingCaption(false);
                     setActiveSlideIdx(
                       (safeSlideIdx - 1 + heroSlides.length) % heroSlides.length
-                    )
-                  }
+                    );
+                  }}
                   className="absolute top-1/2 left-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -527,9 +625,11 @@ export function HomeView({
                 <button
                   type="button"
                   aria-label="Foto berikutnya"
-                  onClick={() =>
-                    setActiveSlideIdx((safeSlideIdx + 1) % heroSlides.length)
-                  }
+                  data-testid="home-slide-next-btn"
+                  onClick={() => {
+                    setEditingCaption(false);
+                    setActiveSlideIdx((safeSlideIdx + 1) % heroSlides.length);
+                  }}
                   className="absolute top-1/2 right-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -537,14 +637,112 @@ export function HomeView({
               </>
             )}
 
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-4">
-              <p className="text-xs font-medium text-slate-200">
-                {activeSlide?.caption || DEFAULT_HERO_CAPTION}
-              </p>
-              {heroSlides.length > 1 && (
-                <span className="font-mono-tabular shrink-0 rounded bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white">
-                  {safeSlideIdx + 1} / {heroSlides.length}
-                </span>
+            <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-4">
+              {editingCaption && isAdminMode ? (
+                <form
+                  onSubmit={handleSaveInlineCaption}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    data-testid="home-caption-inline-input"
+                    aria-label="Teks keterangan foto halaman utama"
+                    maxLength={240}
+                    value={inlineCaptionDraft}
+                    onChange={(e) => setInlineCaptionDraft(e.target.value)}
+                    placeholder={DEFAULT_HERO_CAPTION}
+                    className="h-8 min-w-0 flex-1 rounded border border-white/30 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-amber-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    data-testid="home-caption-save-btn"
+                    className="inline-flex h-8 items-center rounded bg-amber-400 px-3 text-xs font-bold text-[#0F2342] hover:bg-amber-300"
+                  >
+                    Simpan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingCaption(false)}
+                    className="inline-flex h-8 items-center rounded border border-white/25 bg-black/60 px-2.5 text-xs font-semibold text-white hover:bg-black/80"
+                  >
+                    Batal
+                  </button>
+                </form>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <p
+                        data-testid="home-hero-caption-text"
+                        className="text-xs font-medium text-slate-100"
+                      >
+                        {activeSlide?.caption || DEFAULT_HERO_CAPTION}
+                      </p>
+                      {isAdminMode && onUpdateHomePhotos && (
+                        <button
+                          type="button"
+                          data-testid="home-edit-caption-btn"
+                          onClick={openStartEditCaption}
+                          aria-label="Edit keterangan foto utama"
+                          className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-white/30 bg-black/60 px-2 text-[11px] font-semibold text-amber-300 hover:bg-black/85"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          <span>Edit Teks</span>
+                        </button>
+                      )}
+                    </div>
+                    {heroSlides.length > 1 && (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="home-slideshow-toggle-btn"
+                          onClick={() => setIsAutoPlayPaused((prev) => !prev)}
+                          aria-label={
+                            isAutoPlayPaused
+                              ? 'Putar slideshow otomatis'
+                              : 'Jeda slideshow otomatis'
+                          }
+                          className="inline-flex h-6 items-center rounded bg-black/65 px-2 text-[10px] font-semibold text-amber-300 hover:bg-black/85"
+                        >
+                          {isAutoPlayPaused ? 'Jeda' : 'Otomatis'}
+                        </button>
+                        <span
+                          data-testid="home-slide-counter"
+                          className="font-mono-tabular shrink-0 rounded bg-black/65 px-2 py-0.5 text-[11px] font-bold text-white"
+                        >
+                          {safeSlideIdx + 1} / {heroSlides.length}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {heroSlides.length > 1 && (
+                    <div
+                      role="tablist"
+                      aria-label="Indikator slideshow foto"
+                      className="flex items-center gap-1.5"
+                    >
+                      {heroSlides.map((slide, idx) => (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={idx === safeSlideIdx}
+                          aria-label={`Tampilkan foto ${idx + 1}`}
+                          onClick={() => {
+                            setEditingCaption(false);
+                            setActiveSlideIdx(idx);
+                          }}
+                          className={`h-1.5 rounded-xs transition-all ${
+                            idx === safeSlideIdx
+                              ? 'w-6 bg-amber-400'
+                              : 'w-3 bg-white/45 hover:bg-white/75'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -672,7 +870,7 @@ export function HomeView({
                     className="group relative aspect-[16/10] w-full overflow-hidden bg-slate-100 text-left"
                   >
                     <img
-                      src={photo.imageUrl}
+                      src={resolveHomePhotoSrc(photo.imageUrl)}
                       alt={photo.caption || DEFAULT_HERO_CAPTION}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
@@ -1244,7 +1442,7 @@ export function HomeView({
               <div className="overflow-hidden rounded-md border border-slate-200 bg-slate-100">
                 {draftImageUrl ? (
                   <img
-                    src={draftImageUrl}
+                    src={resolveHomePhotoSrc(draftImageUrl)}
                     alt="Pratinjau foto halaman utama"
                     className="aspect-[16/10] w-full object-cover"
                   />

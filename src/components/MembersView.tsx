@@ -1,4 +1,4 @@
-import { Edit3, RotateCcw, Search, UserPlus } from 'lucide-react';
+import { Edit3, RotateCcw, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type {
   ArbiterTitleCode,
@@ -38,6 +38,7 @@ interface MembersViewProps {
   onSelectAthlete: (athlete: Athlete) => void;
   onAddMember: () => void;
   onEditMember: (athlete: Athlete) => void;
+  onDeleteMember?: (athlete: Athlete) => void;
 }
 
 export function MembersView({
@@ -46,6 +47,7 @@ export function MembersView({
   onSelectAthlete,
   onAddMember,
   onEditMember,
+  onDeleteMember,
 }: MembersViewProps) {
   const [membershipFilter, setMembershipFilter] =
     useState<AthleteMembershipType>('Atlet');
@@ -61,6 +63,7 @@ export function MembersView({
   const [arbiterTitleFilter, setArbiterTitleFilter] = useState<ArbiterTitleCode | 'Semua'>('Semua');
   const [cityFilter, setCityFilter] = useState<KepriCity | 'Semua'>('Semua');
   const [districtFilter, setDistrictFilter] = useState<BatamDistrict | 'Semua'>('Semua');
+  const [deletingAthlete, setDeletingAthlete] = useState<Athlete | null>(null);
 
   const totalByMembership = useMemo(
     () => filterAthletes(athletes, { membershipType: membershipFilter }).length,
@@ -660,11 +663,92 @@ export function MembersView({
                         <span>Edit</span>
                       </button>
                     )}
+
+                    {isAdminMode && onDeleteMember && (
+                      <button
+                        type="button"
+                        data-testid={`delete-member-btn-${athlete.id}`}
+                        onClick={() => setDeletingAthlete(athlete)}
+                        aria-label={`Hapus profil ${athlete.fullName}`}
+                        className="inline-flex h-9 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 text-xs font-semibold text-[#B91C1C] hover:bg-red-100 whitespace-nowrap"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
             );
           })}
+        </div>
+      )}
+
+      {deletingAthlete && onDeleteMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setDeletingAthlete(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-delete-member-title"
+            data-testid="confirm-delete-member-dialog"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h3
+                id="confirm-delete-member-title"
+                className="text-base font-extrabold text-[#0F2342]"
+              >
+                Hapus Anggota?
+              </h3>
+              <button
+                type="button"
+                aria-label="Tutup dialog konfirmasi hapus"
+                onClick={() => setDeletingAthlete(null)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-sm text-slate-700">
+              <p>
+                Anda akan menghapus data{' '}
+                <strong className="text-slate-900">
+                  {deletingAthlete.fullName}
+                </strong>{' '}
+                ({deletingAthlete.federationStatus}) dari direktori keanggotaan
+                PERCASI Kota Batam.
+              </p>
+              <p className="text-xs text-slate-500">
+                Data klasemen turnamen sebelumnya tidak ikut terhapus, namun profil
+                anggota ini akan dihapus dari daftar keanggotaan.
+              </p>
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setDeletingAthlete(null)}
+                  className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  data-testid="confirm-delete-member-btn"
+                  onClick={() => {
+                    onDeleteMember(deletingAthlete);
+                    setDeletingAthlete(null);
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#B91C1C] px-4 text-xs font-bold text-white hover:bg-red-800"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ya, Hapus Anggota</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

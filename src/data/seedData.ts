@@ -197,7 +197,7 @@ const BASE_SEED_ATHLETES: Athlete[] = [
   },
   {
     id: 'ath-pengurus-sek',
-    fullName: 'Muh Baihaqi',
+    fullName: 'Muhammad Baihaqi',
     title: 'Non-Gelar',
     category: 'Senior Putra',
     gender: 'Putra',
@@ -212,7 +212,7 @@ const BASE_SEED_ATHLETES: Athlete[] = [
   },
   {
     id: 'ath-pengurus-ws2',
-    fullName: 'Yurika F. Angelia',
+    fullName: 'Yurika Fauzia Angelia',
     title: 'Non-Gelar',
     category: 'Senior Putri',
     gender: 'Putri',
@@ -220,9 +220,9 @@ const BASE_SEED_ATHLETES: Athlete[] = [
     city: 'Kota Batam',
     district: 'Batam Kota',
     ratings: { standard: 0, rapid: 0, blitz: 0 },
-    bio: 'Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Wakil Sekretaris.',
+    bio: 'Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 yang menjabat Wakil Sekretaris 2.',
     federationStatus: 'Pengurus',
-    committeeRole: 'Wakil Sekretaris PERCASI Kota Batam',
+    committeeRole: 'Wakil Sekretaris 2 PERCASI Kota Batam',
     tournamentHistory: [],
   },
   {

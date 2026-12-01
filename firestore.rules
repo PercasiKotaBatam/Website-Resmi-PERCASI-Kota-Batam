@@ -39,13 +39,15 @@ service cloud.firestore {
     function isValidPortalMeta(data, metaId) {
       return isValidId(metaId)
         && data.keys().hasAll(['version', 'updatedAt', 'updatedByUid', 'athletesCount', 'tournamentsCount'])
-        && data.keys().hasOnly(['version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'athletesCount', 'tournamentsCount'])
+        && data.keys().hasOnly(['version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'athletesCount', 'tournamentsCount', 'deletedAthleteIds', 'deletedAthleteNames'])
         && data.version is string && data.version.size() >= 1 && data.version.size() <= 20
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
         && data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() <= 128
         && (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 200))
         && data.athletesCount is number && data.athletesCount >= 0 && data.athletesCount <= 10000
-        && data.tournamentsCount is number && data.tournamentsCount >= 0 && data.tournamentsCount <= 2000;
+        && data.tournamentsCount is number && data.tournamentsCount >= 0 && data.tournamentsCount <= 2000
+        && (!('deletedAthleteIds' in data) || (data.deletedAthleteIds is list && data.deletedAthleteIds.size() <= 2000 && (data.deletedAthleteIds.size() == 0 || data.deletedAthleteIds[0] is string)))
+        && (!('deletedAthleteNames' in data) || (data.deletedAthleteNames is list && data.deletedAthleteNames.size() <= 2000 && (data.deletedAthleteNames.size() == 0 || data.deletedAthleteNames[0] is string)));
     }
 
     function isValidRatingsMap(ratings) {
@@ -171,7 +173,7 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidPortalMeta(incoming(), metaId);
       allow update: if isAdmin()
         && isValidPortalMeta(incoming(), metaId)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'athletesCount', 'tournamentsCount']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'updatedAt', 'updatedByUid', 'updatedByEmail', 'athletesCount', 'tournamentsCount', 'deletedAthleteIds', 'deletedAthleteNames']);
       allow delete: if isAdmin() && isValidId(metaId);
     }
 

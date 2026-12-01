@@ -13,7 +13,13 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { Athlete, InitialRankEntry, Tournament } from '../types/chess';
+import type {
+  Athlete,
+  InitialRankEntry,
+  RoundPairing,
+  StandingEntry,
+  Tournament,
+} from '../types/chess';
 import {
   buildInitialRankings,
   filterPairingsByRound,
@@ -26,11 +32,20 @@ import {
   parseInitialRankingsExcelBuffer,
   parsePairingsCsv,
   parsePairingsExcelBuffer,
+  type ParticipantRename,
   resolvePlayerMasterTitle,
   sortInitialRankings,
   stripTitleSuffix,
 } from '../utils/portalLogic';
-import { downloadBinaryFile } from '../utils/storage';
+import {
+  buildTournamentExportFilename,
+  generateTournamentDocHtml,
+  generateTournamentExcelBytes,
+  generateTournamentPdfBytes,
+  type TournamentExportFormat,
+  type TournamentExportScope,
+} from '../utils/tournamentExport';
+import { downloadBinaryFile, downloadTextFile } from '../utils/storage';
 import { TitleBadge, TournamentStatusText } from './TitleBadge';
 
 interface TournamentDetailModalProps {
@@ -40,11 +55,15 @@ interface TournamentDetailModalProps {
   onClose: () => void;
   onSelectAthlete: (athleteName: string, tournamentId: string) => void;
   onEditTournament?: (tournament: Tournament) => void;
-  onUpdateTournament?: (tournament: Tournament) => void;
+  onUpdateTournament?: (
+    tournament: Tournament,
+    renames?: ParticipantRename[]
+  ) => void;
 }
 
 interface EditableInitialRankRow {
   rowKey: string;
+  originalName: string;
   sNo: string;
   name: string;
   gender: string;
@@ -57,16 +76,42 @@ interface EditableInitialRankRow {
   category?: string;
 }
 
+interface EditableStandingRow {
+  rowKey: string;
+  index: number;
+  originalName: string;
+  rank: string;
+  sNo: string;
+  name: string;
+  club: string;
+  points: string;
+  ratingChange: string;
+  source: StandingEntry;
+}
+
+interface EditableRoundPairingRow {
+  rowKey: string;
+  board: number;
+  originalWhiteName: string;
+  whiteName: string;
+  originalBlackName: string;
+  blackName: string;
+  result: string;
+  source: RoundPairing;
+}
+
 function toEditableInitialRankRow(
   entry: InitialRankEntry,
   idx: number,
   athletes: Athlete[] = []
 ): EditableInitialRankRow {
   const resolvedTitle = resolvePlayerMasterTitle(entry.name, athletes, entry.title);
+  const cleanName = stripTitleSuffix(entry.name ?? '');
   return {
     rowKey: `ir-${idx}-${entry.sNo}-${entry.name}`,
+    originalName: cleanName,
     sNo: String(entry.sNo ?? idx + 1),
-    name: stripTitleSuffix(entry.name ?? ''),
+    name: cleanName,
     gender: entry.gender ?? 'Putra',
     rating:
       entry.rating !== undefined && entry.rating !== '-'
@@ -159,6 +204,15 @@ export function TournamentDetailModal({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [editingStandings, setEditingStandings] = useState(false);
+  const [draftStandingsRows, setDraftStandingsRows] = useState<EditableStandingRow[]>([]);
+  const [standingsEditQuery, setStandingsEditQuery] = useState('');
+  const [standingsEditError, setStandingsEditError] = useState('');
+  const [standingsFeedback, setStandingsFeedback] = useState<string | null>(null);
+  const [editingRoundNumber, setEditingRoundNumber] = useState<number | null>(null);
+  const [draftRoundRows, setDraftRoundRows] = useState<EditableRoundPairingRow[]>([]);
+  const [roundEditError, setRoundEditError] = useState('');
+  const [exportScope, setExportScope] = useState<TournamentExportScope>('standings');
 
   useEffect(() => {
     if (
@@ -167,8 +221,10 @@ export function TournamentDetailModal({
       (tournament.initialRankings?.length ?? 0) > 0
     ) {
       setActiveTab('initialRank');
+      setExportScope('initialRank');
     } else {
       setActiveTab('standings');
+      setExportScope('standings');
     }
     if (tournament && tournament.pairings.length > 0) {
       const firstRound = Math.min(...tournament.pairings.map((p) => p.round));
@@ -184,6 +240,13 @@ export function TournamentDetailModal({
     setInitialEditError('');
     setInitialUploadFeedback(null);
     setPairingUploadFeedback(null);
+    setEditingStandings(false);
+    setStandingsEditQuery('');
+    setStandingsEditError('');
+    setStandingsFeedback(null);
+    setEditingRoundNumber(null);
+    setDraftRoundRows([]);
+    setRoundEditError('');
   }, [tournament?.id]);
 
   useEffect(() => {
@@ -192,6 +255,12 @@ export function TournamentDetailModal({
       setInitialEditError('');
       setInitialUploadFeedback(null);
       setPairingUploadFeedback(null);
+      setEditingStandings(false);
+      setStandingsEditError('');
+      setStandingsFeedback(null);
+      setEditingRoundNumber(null);
+      setDraftRoundRows([]);
+      setRoundEditError('');
     }
   }, [isAdminMode]);
 
@@ -233,6 +302,29 @@ export function TournamentDetailModal({
     initialRankings.some(
       (row) => row.gender !== undefined || row.clubCity !== undefined
     );
+
+  const handleDownloadExport = (
+    scope: TournamentExportScope,
+    format: TournamentExportFormat
+  ) => {
+    const filename = buildTournamentExportFilename(tournament.name, scope, format);
+    if (format === 'xlsx') {
+      const bytes = generateTournamentExcelBytes(tournament, scope, athletes);
+      downloadBinaryFile(
+        filename,
+        bytes,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      return;
+    }
+    if (format === 'doc') {
+      const html = generateTournamentDocHtml(tournament, scope, athletes);
+      downloadTextFile(filename, html, 'application/msword;charset=utf-8');
+      return;
+    }
+    const pdfBytes = generateTournamentPdfBytes(tournament, scope, athletes);
+    downloadBinaryFile(filename, pdfBytes, 'application/pdf');
+  };
 
   return (
     <div
@@ -307,6 +399,80 @@ export function TournamentDetailModal({
                 <span>Wasit Utama: {tournament.chiefArbiter}</span>
               </p>
             </div>
+
+            {/* Download Resmi Turnamen & Setiap Babak (PDF / .doc / .xlsx) */}
+            <div
+              data-testid="tournament-export-bar"
+              className="mt-4 flex flex-col justify-between gap-3 rounded-md border border-slate-200 bg-white p-3.5 sm:flex-row sm:items-center"
+            >
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label
+                  htmlFor="tournament-export-scope"
+                  className="text-xs font-bold text-[#0F2342] whitespace-nowrap"
+                >
+                  Unduh Data:
+                </label>
+                <select
+                  id="tournament-export-scope"
+                  data-testid="tournament-export-scope-select"
+                  value={exportScope}
+                  onChange={(e) =>
+                    setExportScope(e.target.value as TournamentExportScope)
+                  }
+                  className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#0F2342] focus:border-[#0F2342] focus:outline-none"
+                >
+                  <option value="standings">
+                    Hasil Turnamen / Klasemen Akhir ({tournament.standings.length})
+                  </option>
+                  <option value="initialRank">
+                    Peringkat Awal ({initialRankings.length})
+                  </option>
+                  {roundNumbers.length > 0 && (
+                    <option value="round:all">
+                      Semua Babak ({roundNumbers.length} Babak)
+                    </option>
+                  )}
+                  {roundNumbers.map((rnd) => (
+                    <option key={rnd} value={`round:${rnd}`}>
+                      Pairing &amp; Hasil Babak {rnd}
+                    </option>
+                  ))}
+                  <option value="full">
+                    Laporan Lengkap Turnamen (Klasemen + Babak)
+                  </option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="tournament-export-pdf-btn"
+                  onClick={() => handleDownloadExport(exportScope, 'pdf')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#B91C1C] px-3 text-xs font-bold text-white hover:bg-red-800 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>PDF</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="tournament-export-doc-btn"
+                  onClick={() => handleDownloadExport(exportScope, 'doc')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#0F2342] px-3 text-xs font-bold text-white hover:bg-[#173360] whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>.doc</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="tournament-export-xlsx-btn"
+                  onClick={() => handleDownloadExport(exportScope, 'xlsx')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-700 bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>.xlsx</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Subtabs: Klasemen Akhir, Peringkat Awal, Pairing & Hasil Babak */}
@@ -357,11 +523,323 @@ export function TournamentDetailModal({
           </div>
 
           {activeTab === 'standings' ? (
-            tournament.standings.length === 0 ? (
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
-                Data klasemen belum dipublikasikan untuk turnamen ini.
-              </div>
-            ) : tournament.standings.some((row) => row.sNo !== undefined) ? (
+            (() => {
+              const canEditStandings =
+                isAdminMode && Boolean(onUpdateTournament) && tournament.standings.length > 0;
+
+              const startEditingStandings = () => {
+                setDraftStandingsRows(
+                  tournament.standings.map((entry, idx) => {
+                    const cleanName = stripTitleSuffix(entry.name);
+                    return {
+                      rowKey: `st-${idx}-${entry.rank}-${cleanName}`,
+                      index: idx,
+                      originalName: cleanName,
+                      rank: String(entry.rank),
+                      sNo: entry.sNo !== undefined ? String(entry.sNo) : String(idx + 1),
+                      name: cleanName,
+                      club: entry.club ?? '-',
+                      points: entry.pointsDisplay ?? String(entry.points),
+                      ratingChange: String(entry.ratingChange),
+                      source: entry,
+                    };
+                  })
+                );
+                setStandingsEditQuery('');
+                setStandingsEditError('');
+                setStandingsFeedback(null);
+                setEditingStandings(true);
+              };
+
+              const handleUpdateStandingDraftRow = (
+                rowKey: string,
+                field: 'rank' | 'sNo' | 'name' | 'club' | 'points' | 'ratingChange',
+                value: string
+              ) => {
+                setDraftStandingsRows((prev) =>
+                  prev.map((row) =>
+                    row.rowKey === rowKey ? { ...row, [field]: value } : row
+                  )
+                );
+              };
+
+              const handleSaveStandingsEdit = () => {
+                if (!onUpdateTournament) return;
+                const invalidIdx = draftStandingsRows.findIndex(
+                  (r) => !stripTitleSuffix(r.name).trim()
+                );
+                if (invalidIdx >= 0) {
+                  setStandingsEditError(
+                    'Nama peserta pada setiap baris klasemen wajib diisi.'
+                  );
+                  return;
+                }
+
+                const renames: ParticipantRename[] = [];
+                const nextStandings: StandingEntry[] = draftStandingsRows.map(
+                  (row, idx) => {
+                    const cleanName = stripTitleSuffix(row.name.trim());
+                    if (row.originalName && cleanName !== row.originalName) {
+                      renames.push({ fromName: row.originalName, toName: cleanName });
+                    }
+                    const rawPts = row.points.trim();
+                    const numericPts = Number.parseFloat(
+                      rawPts.replace(/½/g, '.5').replace(',', '.')
+                    );
+                    const parsedRank = Number.parseInt(row.rank.trim(), 10);
+                    const parsedSNo = Number.parseInt(row.sNo.trim(), 10);
+                    const parsedRatingDelta = Number.parseInt(
+                      row.ratingChange.replace('+', '').trim(),
+                      10
+                    );
+
+                    return {
+                      ...row.source,
+                      rank:
+                        Number.isFinite(parsedRank) && parsedRank > 0
+                          ? parsedRank
+                          : idx + 1,
+                      ...(row.source.sNo !== undefined
+                        ? {
+                            sNo:
+                              Number.isFinite(parsedSNo) && parsedSNo > 0
+                                ? parsedSNo
+                                : idx + 1,
+                          }
+                        : {}),
+                      name: cleanName,
+                      club: row.club.trim() || '-',
+                      points: Number.isFinite(numericPts)
+                        ? numericPts
+                        : row.source.points,
+                      ...(rawPts ? { pointsDisplay: rawPts } : {}),
+                      ratingChange: Number.isFinite(parsedRatingDelta)
+                        ? parsedRatingDelta
+                        : row.source.ratingChange,
+                    };
+                  }
+                );
+
+                onUpdateTournament(
+                  {
+                    ...tournament,
+                    standings: nextStandings,
+                  },
+                  renames
+                );
+                setEditingStandings(false);
+                setStandingsEditQuery('');
+                setStandingsEditError('');
+                setStandingsFeedback(
+                  renames.length > 0
+                    ? `Klasemen disimpan dan ${renames.length} perubahan nama peserta otomatis disinkronkan ke seluruh babak & profil atlet.`
+                    : 'Perubahan klasemen akhir telah disimpan.'
+                );
+              };
+
+              if (tournament.standings.length === 0) {
+                return (
+                  <div className="rounded-md border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
+                    Data klasemen belum dipublikasikan untuk turnamen ini.
+                  </div>
+                );
+              }
+
+              if (editingStandings && canEditStandings) {
+                const normQuery = standingsEditQuery.trim().toLowerCase();
+                const visibleDraftStandings = normQuery
+                  ? draftStandingsRows.filter((r) =>
+                      [r.name, r.club, r.rank, r.sNo]
+                        .join(' ')
+                        .toLowerCase()
+                        .includes(normQuery)
+                    )
+                  : draftStandingsRows;
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50/80 px-4 py-3">
+                      <div>
+                        <p className="text-xs font-bold text-amber-950">
+                          Edit Klasemen Akhir ({draftStandingsRows.length} Peserta)
+                        </p>
+                        <p className="text-[11px] text-amber-900">
+                          Mengubah nama peserta di sini otomatis memperbarui nama pada semua babak, peringkat awal, dan profil atlet terkait.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStandings(false);
+                            setStandingsEditError('');
+                          }}
+                          className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="save-standings-btn"
+                          onClick={handleSaveStandingsEdit}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#0F2342] px-4 text-xs font-bold text-white hover:bg-[#173360]"
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Simpan Klasemen</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {standingsEditError && (
+                      <div
+                        role="alert"
+                        className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C]"
+                      >
+                        {standingsEditError}
+                      </div>
+                    )}
+
+                    <div className="relative">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={standingsEditQuery}
+                        onChange={(e) => setStandingsEditQuery(e.target.value)}
+                        placeholder="Cari nama peserta atau klub di tabel klasemen..."
+                        aria-label="Cari peserta di edit klasemen akhir"
+                        className="h-9 w-full rounded-md border border-slate-300 bg-white pr-3 pl-9 text-xs focus:border-[#0F2342] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="overflow-hidden rounded-md border border-slate-200">
+                      <div className="max-h-[420px] overflow-auto">
+                        <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                          <thead className="sticky top-0 z-10 bg-slate-100">
+                            <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-700 uppercase">
+                              <th scope="col" className="w-16 px-2 py-2.5 text-center">Rank</th>
+                              <th scope="col" className="w-16 px-2 py-2.5 text-center">S.No</th>
+                              <th scope="col" className="px-2.5 py-2.5">Nama Peserta</th>
+                              <th scope="col" className="w-40 px-2.5 py-2.5">Klub / Wilayah</th>
+                              <th scope="col" className="w-20 px-2 py-2.5 text-center">Poin</th>
+                              <th scope="col" className="w-24 px-2 py-2.5 text-center">+/- Rtg</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 bg-white">
+                            {visibleDraftStandings.map((row) => (
+                              <tr key={row.rowKey}>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    value={row.rank}
+                                    onChange={(e) =>
+                                      handleUpdateStandingDraftRow(row.rowKey, 'rank', e.target.value)
+                                    }
+                                    aria-label={`Peringkat ${row.name}`}
+                                    className="h-8 w-full rounded border border-slate-300 px-1.5 text-center font-mono-tabular text-xs font-bold focus:border-[#0F2342] focus:outline-none"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    value={row.sNo}
+                                    onChange={(e) =>
+                                      handleUpdateStandingDraftRow(row.rowKey, 'sNo', e.target.value)
+                                    }
+                                    aria-label={`S. No. ${row.name}`}
+                                    className="h-8 w-full rounded border border-slate-300 px-1.5 text-center font-mono-tabular text-xs focus:border-[#0F2342] focus:outline-none"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    data-testid={`standing-name-input-${row.index}`}
+                                    value={row.name}
+                                    onChange={(e) =>
+                                      handleUpdateStandingDraftRow(row.rowKey, 'name', e.target.value)
+                                    }
+                                    aria-label={`Nama peserta peringkat ${row.rank}`}
+                                    className="h-8 w-full rounded border border-slate-300 px-2.5 text-xs font-semibold focus:border-[#0F2342] focus:outline-none"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    value={row.club}
+                                    onChange={(e) =>
+                                      handleUpdateStandingDraftRow(row.rowKey, 'club', e.target.value)
+                                    }
+                                    aria-label={`Klub ${row.name}`}
+                                    className="h-8 w-full rounded border border-slate-300 px-2 text-xs focus:border-[#0F2342] focus:outline-none"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    value={row.points}
+                                    onChange={(e) =>
+                                      handleUpdateStandingDraftRow(row.rowKey, 'points', e.target.value)
+                                    }
+                                    aria-label={`Poin ${row.name}`}
+                                    className="h-8 w-full rounded border border-slate-300 px-1.5 text-center font-mono-tabular text-xs font-bold focus:border-[#0F2342] focus:outline-none"
+                                  />
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  <input
+                                    type="text"
+                                    value={row.ratingChange}
+                                    onChange={(e) =>
+                                      handleUpdateStandingDraftRow(
+                                        row.rowKey,
+                                        'ratingChange',
+                                        e.target.value
+                                      )
+                                    }
+                                    aria-label={`Perubahan rating ${row.name}`}
+                                    className="h-8 w-full rounded border border-slate-300 px-1.5 text-center font-mono-tabular text-xs focus:border-[#0F2342] focus:outline-none"
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-3">
+                  {canEditStandings && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                      <p className="text-[11px] text-slate-600">
+                        Edit nama atau poin peserta di sini otomatis disinkronkan ke semua babak dan profil atlet.
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="edit-standings-btn"
+                        onClick={startEditingStandings}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#0F2342] bg-white px-3 text-xs font-bold text-[#0F2342] hover:bg-slate-100 whitespace-nowrap"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Edit Klasemen</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {standingsFeedback && (
+                    <div
+                      role="status"
+                      className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900"
+                    >
+                      {standingsFeedback}
+                    </div>
+                  )}
+
+                  {tournament.standings.some((row) => row.sNo !== undefined) ? (
               (() => {
                 const hasCategoryCol = tournament.standings.some((row) => Boolean(row.category));
                 const hasClubCol =
@@ -592,7 +1070,10 @@ export function TournamentDetailModal({
                   </table>
                 </div>
               </div>
-            )
+            )}
+          </div>
+          );
+          })()
           ) : activeTab === 'initialRank' ? (
             (() => {
               const canEditInitialRank = isAdminMode && Boolean(onUpdateTournament);
@@ -719,6 +1200,7 @@ export function TournamentDetailModal({
                 setDraftInitialRows((prev) => [
                   {
                     rowKey: newKey,
+                    originalName: '',
                     sNo: String(nextSNo),
                     name: '',
                     gender: 'Putra',
@@ -774,6 +1256,13 @@ export function TournamentDetailModal({
                   );
                   return;
                 }
+                const renames: ParticipantRename[] = [];
+                draftInitialRows.forEach((row) => {
+                  const cleanNew = stripTitleSuffix(row.name.trim());
+                  if (row.originalName && cleanNew && cleanNew !== row.originalName) {
+                    renames.push({ fromName: row.originalName, toName: cleanNew });
+                  }
+                });
                 const savedEntries = draftInitialRows.map((row, idx) =>
                   fromEditableInitialRankRow(row, idx, draftDualRatingCols)
                 );
@@ -785,13 +1274,16 @@ export function TournamentDetailModal({
                     tournament.standings.length
                   ),
                 };
-                onUpdateTournament(updatedTournament);
+                onUpdateTournament(updatedTournament, renames);
                 setEditingInitialRank(false);
                 setInitialEditQuery('');
                 setInitialEditError('');
                 setInitialUploadFeedback({
                   type: 'success',
-                  message: `Perubahan ${savedEntries.length} pemain peringkat awal telah disimpan.`,
+                  message:
+                    renames.length > 0
+                      ? `Perubahan ${savedEntries.length} pemain peringkat awal disimpan dan ${renames.length} perubahan nama disinkronkan ke klasemen, seluruh babak, serta profil atlet.`
+                      : `Perubahan ${savedEntries.length} pemain peringkat awal telah disimpan.`,
                 });
               };
 
@@ -1506,9 +1998,127 @@ export function TournamentDetailModal({
                   new Set(remaining.map((p) => p.round))
                 ).sort((a, b) => a - b);
                 setSelectedRound(remainingRounds[0] ?? 'all');
+                if (editingRoundNumber === rndToDelete) {
+                  setEditingRoundNumber(null);
+                  setDraftRoundRows([]);
+                  setRoundEditError('');
+                }
                 setPairingUploadFeedback({
                   type: 'success',
                   message: `Pairing Babak ${rndToDelete} telah dihapus dan perubahan disimpan.`,
+                });
+              };
+
+              const startEditingRound = (rndToEdit: number) => {
+                const roundMatches = tournament.pairings
+                  .filter((p) => p.round === rndToEdit)
+                  .sort((a, b) => a.board - b.board);
+                setDraftRoundRows(
+                  roundMatches.map((m, idx) => {
+                    const cleanWhite = stripTitleSuffix(m.whiteName ?? '').trim() || m.whiteName;
+                    const cleanBlack = stripTitleSuffix(m.blackName ?? '').trim() || m.blackName;
+                    return {
+                      rowKey: `rnd-${rndToEdit}-board-${m.board}-${idx}`,
+                      board: m.board,
+                      originalWhiteName: cleanWhite,
+                      whiteName: cleanWhite,
+                      originalBlackName: cleanBlack,
+                      blackName: cleanBlack,
+                      result: m.result || '*',
+                      source: m,
+                    };
+                  })
+                );
+                setEditingRoundNumber(rndToEdit);
+                setRoundEditError('');
+                setPairingUploadFeedback(null);
+              };
+
+              const handleUpdateRoundDraftRow = (
+                rowKey: string,
+                field: 'whiteName' | 'blackName' | 'result',
+                value: string
+              ) => {
+                setDraftRoundRows((prev) =>
+                  prev.map((row) =>
+                    row.rowKey === rowKey ? { ...row, [field]: value } : row
+                  )
+                );
+              };
+
+              const handleSaveRoundEdit = (rndToSave: number) => {
+                if (!onUpdateTournament) return;
+                const invalidRow = draftRoundRows.find(
+                  (r) => !r.whiteName.trim() || !r.blackName.trim()
+                );
+                if (invalidRow) {
+                  setRoundEditError(
+                    `Nama pemain Putih dan Hitam pada Meja ${invalidRow.board} wajib diisi (gunakan "BYE" jika kosong).`
+                  );
+                  return;
+                }
+
+                const renames: ParticipantRename[] = [];
+                const updatedRoundPairings: RoundPairing[] = draftRoundRows.map(
+                  (row) => {
+                    const cleanWhite =
+                      stripTitleSuffix(row.whiteName.trim()) || row.whiteName.trim();
+                    const cleanBlack =
+                      stripTitleSuffix(row.blackName.trim()) || row.blackName.trim();
+
+                    if (
+                      row.originalWhiteName &&
+                      row.originalWhiteName.toUpperCase() !== 'BYE' &&
+                      cleanWhite.toUpperCase() !== 'BYE' &&
+                      row.originalWhiteName !== cleanWhite
+                    ) {
+                      renames.push({
+                        fromName: row.originalWhiteName,
+                        toName: cleanWhite,
+                      });
+                    }
+                    if (
+                      row.originalBlackName &&
+                      row.originalBlackName.toUpperCase() !== 'BYE' &&
+                      cleanBlack.toUpperCase() !== 'BYE' &&
+                      row.originalBlackName !== cleanBlack
+                    ) {
+                      renames.push({
+                        fromName: row.originalBlackName,
+                        toName: cleanBlack,
+                      });
+                    }
+
+                    return {
+                      ...row.source,
+                      whiteName: cleanWhite,
+                      blackName: cleanBlack,
+                      result: row.result.trim() || '*',
+                    };
+                  }
+                );
+
+                const nextPairings = mergeRoundPairings(
+                  tournament.pairings,
+                  updatedRoundPairings,
+                  [rndToSave]
+                );
+                onUpdateTournament(
+                  {
+                    ...tournament,
+                    pairings: nextPairings,
+                  },
+                  renames
+                );
+                setEditingRoundNumber(null);
+                setDraftRoundRows([]);
+                setRoundEditError('');
+                setPairingUploadFeedback({
+                  type: 'success',
+                  message:
+                    renames.length > 0
+                      ? `Babak ${rndToSave} disimpan dan ${renames.length} perubahan nama peserta otomatis disinkronkan ke babak lain, klasemen akhir, & profil atlet.`
+                      : `Perubahan Babak ${rndToSave} telah disimpan.`,
                 });
               };
 
@@ -1645,6 +2255,10 @@ export function TournamentDetailModal({
                         const matches = tournament.pairings.filter(
                           (p) => p.round === rnd
                         );
+                        const isEditingThisRound =
+                          isAdminMode &&
+                          Boolean(onUpdateTournament) &&
+                          editingRoundNumber === rnd;
                         const hasDetailedCols = matches.some(
                           (m) =>
                             m.whiteSeed !== undefined ||
@@ -1652,24 +2266,108 @@ export function TournamentDetailModal({
                             m.whitePoints !== undefined ||
                             m.blackPoints !== undefined
                         );
+                        const RESULT_PRESETS = [
+                          '1 - 0',
+                          '0 - 1',
+                          '½ - ½',
+                          '1F - 0F',
+                          '0F - 1F',
+                          '0F - 0F',
+                          '*',
+                        ];
                         return (
                           <div
                             key={rnd}
                             className="overflow-hidden rounded-md border border-slate-200"
                           >
-                            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-[#0F2342]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-[#0F2342]">
                               <span>Babak {rnd}</span>
-                              {isAdminMode && onUpdateTournament && (
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteRound(rnd)}
+                                  data-testid={`round-${rnd}-export-pdf-btn`}
+                                  onClick={() => handleDownloadExport(`round:${rnd}`, 'pdf')}
                                   className="inline-flex h-7 items-center gap-1 rounded border border-red-200 bg-white px-2 text-[11px] font-semibold text-[#B91C1C] hover:bg-red-50"
                                 >
-                                  <Trash2 className="h-3 w-3" aria-hidden="true" />
-                                  <span>Hapus Babak {rnd}</span>
+                                  <Download className="h-3 w-3" aria-hidden="true" />
+                                  <span>PDF</span>
                                 </button>
-                              )}
+                                <button
+                                  type="button"
+                                  data-testid={`round-${rnd}-export-doc-btn`}
+                                  onClick={() => handleDownloadExport(`round:${rnd}`, 'doc')}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-[11px] font-semibold text-[#0F2342] hover:bg-slate-100"
+                                >
+                                  <Download className="h-3 w-3" aria-hidden="true" />
+                                  <span>.doc</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid={`round-${rnd}-export-xlsx-btn`}
+                                  onClick={() => handleDownloadExport(`round:${rnd}`, 'xlsx')}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-white px-2 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                                >
+                                  <Download className="h-3 w-3" aria-hidden="true" />
+                                  <span>.xlsx</span>
+                                </button>
+                                {isAdminMode && onUpdateTournament && (
+                                  <>
+                                    {isEditingThisRound ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingRoundNumber(null);
+                                            setDraftRoundRows([]);
+                                            setRoundEditError('');
+                                          }}
+                                          className="inline-flex h-7 items-center rounded border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                        >
+                                          Batal
+                                        </button>
+                                        <button
+                                          type="button"
+                                          data-testid={`save-round-${rnd}-btn`}
+                                          onClick={() => handleSaveRoundEdit(rnd)}
+                                          className="inline-flex h-7 items-center gap-1 rounded bg-[#0F2342] px-2.5 text-[11px] font-bold text-white hover:bg-[#173360]"
+                                        >
+                                          <Check className="h-3 w-3" aria-hidden="true" />
+                                          <span>Simpan Babak {rnd}</span>
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        data-testid={`edit-round-${rnd}-btn`}
+                                        onClick={() => startEditingRound(rnd)}
+                                        className="inline-flex h-7 items-center gap-1 rounded border border-[#0F2342] bg-white px-2 text-[11px] font-semibold text-[#0F2342] hover:bg-slate-100"
+                                      >
+                                        <Pencil className="h-3 w-3" aria-hidden="true" />
+                                        <span>Edit Babak {rnd}</span>
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteRound(rnd)}
+                                      className="inline-flex h-7 items-center gap-1 rounded border border-red-200 bg-white px-2 text-[11px] font-semibold text-[#B91C1C] hover:bg-red-50"
+                                    >
+                                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                      <span>Hapus Babak {rnd}</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </div>
+                            {isEditingThisRound && (
+                              <div className="border-b border-amber-200 bg-amber-50/70 px-4 py-2 text-[11px] text-amber-950">
+                                Mengubah nama peserta di Babak {rnd} akan otomatis memperbarui nama peserta di babak lain, klasemen akhir, peringkat awal, dan profil atlet.
+                                {roundEditError && (
+                                  <p className="mt-1 font-bold text-[#B91C1C]">
+                                    {roundEditError}
+                                  </p>
+                                )}
+                              </div>
+                            )}
                     {hasDetailedCols ? (
                       <div className="overflow-x-auto">
                         <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-xs">
@@ -1687,7 +2385,7 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-11 px-2 py-2 text-center whitespace-nowrap">
                                 Pts
                               </th>
-                              <th scope="col" className="w-20 px-2 py-2 text-center whitespace-nowrap">
+                              <th scope="col" className="w-24 px-2 py-2 text-center whitespace-nowrap">
                                 Res.
                               </th>
                               <th scope="col" className="w-11 px-2 py-2 text-center whitespace-nowrap">
@@ -1702,7 +2400,82 @@ export function TournamentDetailModal({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {matches.map((m) => {
+                            {isEditingThisRound
+                              ? draftRoundRows.map((row) => (
+                                  <tr key={row.rowKey} className="bg-white">
+                                    <td className="font-mono-tabular px-2 py-1.5 text-center font-semibold text-slate-500">
+                                      {row.board}
+                                    </td>
+                                    <td className="font-mono-tabular px-2 py-1.5 text-center text-slate-600">
+                                      {row.source.whiteSeed ?? '-'}
+                                    </td>
+                                    <td className="px-2 py-1.5">
+                                      <input
+                                        type="text"
+                                        data-testid={`round-${rnd}-board-${row.board}-white-input`}
+                                        value={row.whiteName}
+                                        onChange={(e) =>
+                                          handleUpdateRoundDraftRow(
+                                            row.rowKey,
+                                            'whiteName',
+                                            e.target.value
+                                          )
+                                        }
+                                        aria-label={`Putih Babak ${rnd} Meja ${row.board}`}
+                                        className="h-8 w-full rounded border border-slate-300 px-2 text-xs font-semibold text-slate-900 focus:border-[#0F2342] focus:outline-none"
+                                      />
+                                    </td>
+                                    <td className="font-mono-tabular px-2 py-1.5 text-center text-slate-700">
+                                      {row.source.whitePoints ?? '-'}
+                                    </td>
+                                    <td className="px-1.5 py-1.5 text-center">
+                                      <select
+                                        value={row.result}
+                                        onChange={(e) =>
+                                          handleUpdateRoundDraftRow(
+                                            row.rowKey,
+                                            'result',
+                                            e.target.value
+                                          )
+                                        }
+                                        aria-label={`Hasil Babak ${rnd} Meja ${row.board}`}
+                                        className="font-mono-tabular h-8 w-full rounded border border-slate-300 bg-white px-1 text-center text-xs font-bold text-[#0F2342] focus:border-[#0F2342] focus:outline-none"
+                                      >
+                                        {!RESULT_PRESETS.includes(row.result) && (
+                                          <option value={row.result}>{row.result}</option>
+                                        )}
+                                        {RESULT_PRESETS.map((opt) => (
+                                          <option key={opt} value={opt}>
+                                            {opt === '*' ? 'Berlangsung (*)' : opt}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </td>
+                                    <td className="font-mono-tabular px-2 py-1.5 text-center text-slate-700">
+                                      {row.source.blackPoints ?? '-'}
+                                    </td>
+                                    <td className="px-2 py-1.5">
+                                      <input
+                                        type="text"
+                                        data-testid={`round-${rnd}-board-${row.board}-black-input`}
+                                        value={row.blackName}
+                                        onChange={(e) =>
+                                          handleUpdateRoundDraftRow(
+                                            row.rowKey,
+                                            'blackName',
+                                            e.target.value
+                                          )
+                                        }
+                                        aria-label={`Hitam Babak ${rnd} Meja ${row.board}`}
+                                        className="h-8 w-full rounded border border-slate-300 px-2 text-xs font-semibold text-slate-900 focus:border-[#0F2342] focus:outline-none"
+                                      />
+                                    </td>
+                                    <td className="font-mono-tabular px-2 py-1.5 text-center text-slate-600">
+                                      {row.source.blackSeed ?? '-'}
+                                    </td>
+                                  </tr>
+                                ))
+                              : matches.map((m) => {
                               const whiteParts = getPlayerDisplayParts(
                                 m.whiteName,
                                 athletes,
@@ -1777,7 +2550,7 @@ export function TournamentDetailModal({
                             <th scope="col" className="px-3 py-2">
                               Buah Putih
                             </th>
-                            <th scope="col" className="px-3 py-2 text-center">
+                            <th scope="col" className="px-3 py-2 text-center w-28">
                               Hasil
                             </th>
                             <th scope="col" className="px-3 py-2 text-right">
@@ -1786,7 +2559,70 @@ export function TournamentDetailModal({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {matches.map((m) => {
+                          {isEditingThisRound
+                            ? draftRoundRows.map((row) => (
+                                <tr key={row.rowKey} className="bg-white">
+                                  <td className="font-mono-tabular px-3 py-2 font-semibold text-slate-500">
+                                    {row.board}
+                                  </td>
+                                  <td className="px-2 py-1.5">
+                                    <input
+                                      type="text"
+                                      data-testid={`round-${rnd}-board-${row.board}-white-input`}
+                                      value={row.whiteName}
+                                      onChange={(e) =>
+                                        handleUpdateRoundDraftRow(
+                                          row.rowKey,
+                                          'whiteName',
+                                          e.target.value
+                                        )
+                                      }
+                                      aria-label={`Putih Babak ${rnd} Meja ${row.board}`}
+                                      className="h-8 w-full rounded border border-slate-300 px-2 text-xs font-semibold text-slate-900 focus:border-[#0F2342] focus:outline-none"
+                                    />
+                                  </td>
+                                  <td className="px-2 py-1.5 text-center">
+                                    <select
+                                      value={row.result}
+                                      onChange={(e) =>
+                                        handleUpdateRoundDraftRow(
+                                          row.rowKey,
+                                          'result',
+                                          e.target.value
+                                        )
+                                      }
+                                      aria-label={`Hasil Babak ${rnd} Meja ${row.board}`}
+                                      className="font-mono-tabular h-8 w-full rounded border border-slate-300 bg-white px-1 text-center text-xs font-bold text-[#0F2342] focus:border-[#0F2342] focus:outline-none"
+                                    >
+                                      {!RESULT_PRESETS.includes(row.result) && (
+                                        <option value={row.result}>{row.result}</option>
+                                      )}
+                                      {RESULT_PRESETS.map((opt) => (
+                                        <option key={opt} value={opt}>
+                                          {opt === '*' ? 'Berlangsung (*)' : opt}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td className="px-2 py-1.5">
+                                    <input
+                                      type="text"
+                                      data-testid={`round-${rnd}-board-${row.board}-black-input`}
+                                      value={row.blackName}
+                                      onChange={(e) =>
+                                        handleUpdateRoundDraftRow(
+                                          row.rowKey,
+                                          'blackName',
+                                          e.target.value
+                                        )
+                                      }
+                                      aria-label={`Hitam Babak ${rnd} Meja ${row.board}`}
+                                      className="h-8 w-full rounded border border-slate-300 px-2 text-right text-xs font-semibold text-slate-900 focus:border-[#0F2342] focus:outline-none"
+                                    />
+                                  </td>
+                                </tr>
+                              ))
+                            : matches.map((m) => {
                             const whiteParts = getPlayerDisplayParts(
                               m.whiteName,
                               athletes,

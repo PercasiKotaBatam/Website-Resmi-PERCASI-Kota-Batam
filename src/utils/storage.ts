@@ -86,6 +86,26 @@ export function migratePortalData(data: PortalData): PortalData {
   const safeAthletes = Array.isArray(data.athletes) ? data.athletes : [];
   const safeTournaments = Array.isArray(data.tournaments) ? data.tournaments : [];
   const safeNews = Array.isArray(data.news) ? data.news : [];
+  const deletedAthleteIds = Array.isArray(data.deletedAthleteIds)
+    ? Array.from(
+        new Set(
+          data.deletedAthleteIds
+            .map((id) => String(id ?? '').trim())
+            .filter(Boolean)
+        )
+      )
+    : [];
+  const deletedAthleteNames = Array.isArray(data.deletedAthleteNames)
+    ? Array.from(
+        new Set(
+          data.deletedAthleteNames
+            .map((name) => normalizeAthleteName(String(name ?? '')))
+            .filter(Boolean)
+        )
+      )
+    : [];
+  const deletedIdSet = new Set<string>(deletedAthleteIds);
+  const deletedNameSet = new Set<string>(deletedAthleteNames);
 
   const dedupedAthletes: Athlete[] = [];
   const seenAthleteKeys = new Set<string>();
@@ -94,7 +114,19 @@ export function migratePortalData(data: PortalData): PortalData {
   safeAthletes.forEach((a) => {
     const legacy = a as Athlete & { percasiId?: string; fideId?: string };
     const { percasiId: _percasiId, fideId: _fideId, ...rest } = legacy;
-    const key = normalizeAthleteName(rest.fullName);
+    if (rest.id && deletedIdSet.has(rest.id)) {
+      return;
+    }
+    let normalizedFullName = stripTitleSuffix(rest.fullName);
+    if (rest.id === 'ath-pengurus-sek' && /^muh\.?\s+baihaqi$/i.test(normalizedFullName)) {
+      normalizedFullName = 'Muhammad Baihaqi';
+    } else if (rest.id === 'ath-pengurus-ws2' && /^yurika\s+f\.?\s+angelia$/i.test(normalizedFullName)) {
+      normalizedFullName = 'Yurika Fauzia Angelia';
+    }
+    const key = normalizeAthleteName(normalizedFullName);
+    if (key && deletedNameSet.has(key)) {
+      return;
+    }
     if ((key && seenAthleteKeys.has(key)) || (rest.id && seenAthleteIds.has(rest.id))) {
       return;
     }
@@ -113,9 +145,15 @@ export function migratePortalData(data: PortalData): PortalData {
         ? '-'
         : rest.district;
 
-    const committeeRole = rest.committeeRole?.trim()
+    let committeeRole = rest.committeeRole?.trim()
       ? rest.committeeRole.trim()
       : seedMatch?.committeeRole;
+    if (
+      rest.id === 'ath-pengurus-ws2' &&
+      committeeRole === 'Wakil Sekretaris PERCASI Kota Batam'
+    ) {
+      committeeRole = 'Wakil Sekretaris 2 PERCASI Kota Batam';
+    }
     const coachTitle = rest.coachTitle ?? seedMatch?.coachTitle;
     const arbiterTitle = rest.arbiterTitle ?? seedMatch?.arbiterTitle;
     const isPreMembershipSplit =
@@ -133,7 +171,7 @@ export function migratePortalData(data: PortalData): PortalData {
 
     dedupedAthletes.push({
       ...rest,
-      fullName: stripTitleSuffix(rest.fullName),
+      fullName: normalizedFullName,
       ...(validSubCategory ? { subCategory: validSubCategory } : {}),
       ...(coachTitle ? { coachTitle } : {}),
       ...(arbiterTitle ? { arbiterTitle } : {}),
@@ -159,11 +197,15 @@ export function migratePortalData(data: PortalData): PortalData {
     dedupedAthletes.map((a) => normalizeAthleteName(a.fullName))
   );
   const existingIds = new Set(dedupedAthletes.map((a) => a.id));
-  const missingSeedAthletes = SEED_ATHLETES.filter(
-    (seedAth) =>
-      !existingNames.has(normalizeAthleteName(seedAth.fullName)) &&
+  const missingSeedAthletes = SEED_ATHLETES.filter((seedAth) => {
+    const seedKey = normalizeAthleteName(seedAth.fullName);
+    return (
+      !deletedIdSet.has(seedAth.id) &&
+      !deletedNameSet.has(seedKey) &&
+      !existingNames.has(seedKey) &&
       !existingIds.has(seedAth.id)
-  );
+    );
+  });
   const mergedAthletes = [...dedupedAthletes, ...missingSeedAthletes];
 
   const migratedTournaments = safeTournaments
@@ -299,7 +341,8 @@ export function migratePortalData(data: PortalData): PortalData {
 
   const syncedAthletes = syncAthletesFromTournaments(
     mergedAthletes,
-    migratedTournaments
+    migratedTournaments,
+    deletedNameSet
   );
 
   const normalizedHomePhotos: HomePhoto[] | undefined = Array.isArray(data.homePhotos)
@@ -334,6 +377,8 @@ export function migratePortalData(data: PortalData): PortalData {
     tournaments: migratedTournaments,
     news: safeNews.filter((n) => !REMOVED_NEWS_IDS.has(n.id)),
     ...(normalizedHomePhotos ? { homePhotos: normalizedHomePhotos } : {}),
+    ...(deletedAthleteIds.length > 0 ? { deletedAthleteIds } : { deletedAthleteIds: undefined }),
+    ...(deletedAthleteNames.length > 0 ? { deletedAthleteNames } : { deletedAthleteNames: undefined }),
   };
 }
 

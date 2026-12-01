@@ -38,8 +38,11 @@ import {
   subscribeFirebaseAuthState,
 } from './utils/firebase';
 import {
+  applyParticipantRenamesToPortalData,
   buildAthleteHash,
   mergeRoundPairings,
+  normalizeAthleteName,
+  type ParticipantRename,
   parseRouteFromLocation,
   pickAuthoritativePortalData,
   resolveAthleteIdentifierFromSlug,
@@ -487,15 +490,110 @@ export default function App() {
     setMemberFormOpen(true);
   };
 
+  const getDeletedNameSet = (data: PortalData): Set<string> | undefined => {
+    if (!data.deletedAthleteNames || data.deletedAthleteNames.length === 0) {
+      return undefined;
+    }
+    const keys = data.deletedAthleteNames
+      .map((n) => normalizeAthleteName(n))
+      .filter(Boolean);
+    return keys.length > 0 ? new Set(keys) : undefined;
+  };
+
   const handleSaveMember = (athlete: Athlete, isEdit: boolean) => {
     const base = portalDataRef.current;
-    const nextData: PortalData = {
+    const previousAthlete = isEdit
+      ? base.athletes.find((a) => a.id === athlete.id)
+      : undefined;
+    const prevKey = previousAthlete
+      ? normalizeAthleteName(previousAthlete.fullName)
+      : '';
+    const savedKey = normalizeAthleteName(athlete.fullName);
+    const nextDeletedIds = (base.deletedAthleteIds ?? []).filter(
+      (id) => id !== athlete.id
+    );
+    const nextDeletedNames = (base.deletedAthleteNames ?? []).filter((name) => {
+      const normalized = normalizeAthleteName(name);
+      return normalized !== savedKey && (!prevKey || normalized !== prevKey);
+    });
+    const baseWithMember: PortalData = {
       ...base,
       athletes: isEdit
         ? base.athletes.map((a) => (a.id === athlete.id ? athlete : a))
         : [athlete, ...base.athletes],
+      deletedAthleteIds: nextDeletedIds.length > 0 ? nextDeletedIds : undefined,
+      deletedAthleteNames: nextDeletedNames.length > 0 ? nextDeletedNames : undefined,
+    };
+
+    const renameList: ParticipantRename[] =
+      previousAthlete &&
+      stripTitleSuffix(previousAthlete.fullName).trim() !==
+        stripTitleSuffix(athlete.fullName).trim()
+        ? [
+            {
+              fromName: previousAthlete.fullName,
+              toName: athlete.fullName,
+            },
+          ]
+        : [];
+
+    const finalData =
+      renameList.length > 0
+        ? applyParticipantRenamesToPortalData(baseWithMember, renameList)
+        : baseWithMember;
+
+    commitPortalChange(finalData);
+    setSelectedTournament((prev) =>
+      prev
+        ? finalData.tournaments.find((t) => t.id === prev.id) ?? prev
+        : null
+    );
+    if (
+      selectedAthleteTarget &&
+      (selectedAthleteTarget === athlete.id ||
+        (prevKey && normalizeAthleteName(selectedAthleteTarget) === prevKey))
+    ) {
+      setSelectedAthleteTarget(athlete.id);
+      pushBrowserHash(buildAthleteHash(athlete.id, finalData.athletes));
+    }
+  };
+
+  const handleDeleteMember = (athlete: Athlete) => {
+    const base = portalDataRef.current;
+    const normalizedKey = normalizeAthleteName(athlete.fullName);
+    const nextDeletedIds = Array.from(
+      new Set([...(base.deletedAthleteIds ?? []), athlete.id])
+    );
+    const nextDeletedNames = Array.from(
+      new Set([
+        ...(base.deletedAthleteNames ?? []),
+        ...(normalizedKey ? [normalizedKey] : []),
+      ])
+    );
+    const nextData: PortalData = {
+      ...base,
+      athletes: base.athletes.filter((a) => a.id !== athlete.id),
+      deletedAthleteIds: nextDeletedIds,
+      deletedAthleteNames:
+        nextDeletedNames.length > 0 ? nextDeletedNames : undefined,
     };
     commitPortalChange(nextData);
+    if (editingAthlete?.id === athlete.id) {
+      setMemberFormOpen(false);
+      setEditingAthlete(null);
+    }
+    if (
+      selectedAthleteTarget === athlete.id ||
+      (selectedAthleteTarget &&
+        normalizedKey &&
+        normalizeAthleteName(selectedAthleteTarget) === normalizedKey)
+    ) {
+      setSelectedAthleteTarget(null);
+      setAthleteNavStack([]);
+      setReturnTournamentId(null);
+      setActiveSection('keanggotaan');
+      pushBrowserHash('#keanggotaan');
+    }
   };
 
   const handleUpdateHomePhotos = (nextPhotos: HomePhoto[]) => {
@@ -588,35 +686,70 @@ export default function App() {
     setUploadTournamentOpen(true);
   };
 
-  const handleSaveTournament = (tournament: Tournament, isEdit: boolean) => {
+  const handleSaveTournament = (
+    tournament: Tournament,
+    isEdit: boolean,
+    renames: ParticipantRename[] = []
+  ) => {
+    const base = portalDataRef.current;
     const nextTournaments = isEdit
-      ? portalData.tournaments.map((t) => (t.id === tournament.id ? tournament : t))
-      : [tournament, ...portalData.tournaments];
-    const nextData: PortalData = {
-      ...portalData,
-      athletes: syncAthletesFromTournaments(portalData.athletes, nextTournaments),
+      ? base.tournaments.map((t) => (t.id === tournament.id ? tournament : t))
+      : [tournament, ...base.tournaments];
+    const draftData: PortalData = {
+      ...base,
       tournaments: nextTournaments,
     };
-    commitPortalChange(nextData);
+    const propagated =
+      renames.length > 0
+        ? applyParticipantRenamesToPortalData(draftData, renames)
+        : draftData;
+    const finalData: PortalData = {
+      ...propagated,
+      athletes: syncAthletesFromTournaments(
+        propagated.athletes,
+        propagated.tournaments,
+        getDeletedNameSet(propagated)
+      ),
+    };
+    const finalTournament =
+      finalData.tournaments.find((t) => t.id === tournament.id) ?? tournament;
+    commitPortalChange(finalData);
     setSelectedAthleteTarget(null);
     setAthleteNavStack([]);
     setReturnTournamentId(null);
     setActiveSection('turnamen');
-    setSelectedTournament(tournament);
+    setSelectedTournament(finalTournament);
     pushBrowserHash('#turnamen');
   };
 
-  const handleUpdateTournamentInPlace = (tournament: Tournament) => {
-    const nextTournaments = portalData.tournaments.map((t) =>
+  const handleUpdateTournamentInPlace = (
+    tournament: Tournament,
+    renames: ParticipantRename[] = []
+  ) => {
+    const base = portalDataRef.current;
+    const nextTournaments = base.tournaments.map((t) =>
       t.id === tournament.id ? tournament : t
     );
-    const nextData: PortalData = {
-      ...portalData,
-      athletes: syncAthletesFromTournaments(portalData.athletes, nextTournaments),
+    const draftData: PortalData = {
+      ...base,
       tournaments: nextTournaments,
     };
-    commitPortalChange(nextData);
-    setSelectedTournament(tournament);
+    const propagated =
+      renames.length > 0
+        ? applyParticipantRenamesToPortalData(draftData, renames)
+        : draftData;
+    const finalData: PortalData = {
+      ...propagated,
+      athletes: syncAthletesFromTournaments(
+        propagated.athletes,
+        propagated.tournaments,
+        getDeletedNameSet(propagated)
+      ),
+    };
+    const finalTournament =
+      finalData.tournaments.find((t) => t.id === tournament.id) ?? tournament;
+    commitPortalChange(finalData);
+    setSelectedTournament(finalTournament);
   };
 
   const handleCloudUploadCredentialVerified = (
@@ -849,6 +982,7 @@ export default function App() {
             onBack={handleBackFromAthletePage}
             onSelectAthlete={(name) => handleOpenAthletePage(name)}
             onEditMember={handleOpenEditMember}
+            onDeleteMember={handleDeleteMember}
             onSelectTournament={handleOpenTournamentById}
           />
         ) : (
@@ -882,6 +1016,7 @@ export default function App() {
                 onSelectAthlete={(athlete) => handleOpenAthletePage(athlete.id)}
                 onAddMember={handleOpenAddMember}
                 onEditMember={handleOpenEditMember}
+                onDeleteMember={handleDeleteMember}
               />
             )}
 

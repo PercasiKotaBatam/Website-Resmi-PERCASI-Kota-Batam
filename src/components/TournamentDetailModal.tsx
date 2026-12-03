@@ -844,13 +844,14 @@ export function TournamentDetailModal({
                   {tournament.standings.some((row) => row.sNo !== undefined) ? (
               (() => {
                 const hasCategoryCol = tournament.standings.some((row) => Boolean(row.category));
-                const hasClubCol =
+                const hasNonEmptyClub =
                   !hasCategoryCol &&
                   tournament.standings.some((row) => Boolean(row.club) && row.club !== '-');
+                const hasClubCol = true;
                 const hasResCol = tournament.standings.some((row) => row.res !== undefined);
                 const hasRatingDeltaCol =
                   hasResCol ||
-                  hasClubCol ||
+                  hasNonEmptyClub ||
                   tournament.standings.some((row) => row.ratingChange !== 0);
 
                 return (
@@ -874,14 +875,14 @@ export function TournamentDetailModal({
                             <th scope="col" className="w-14 px-2.5 py-2.5 text-center whitespace-nowrap">
                               FED
                             </th>
-                            {hasCategoryCol && (
-                              <th scope="col" className="w-20 px-2.5 py-2.5 text-center whitespace-nowrap">
-                                Category
-                              </th>
-                            )}
                             {hasClubCol && (
                               <th scope="col" className="px-3 py-2.5 text-left whitespace-nowrap">
                                 Club/Subdistrict
+                              </th>
+                            )}
+                            {hasCategoryCol && (
+                              <th scope="col" className="w-20 px-2.5 py-2.5 text-center whitespace-nowrap">
+                                Category
                               </th>
                             )}
                             <th scope="col" className="w-14 px-2.5 py-2.5 text-center whitespace-nowrap">
@@ -942,14 +943,14 @@ export function TournamentDetailModal({
                                 <td className="font-mono-tabular px-2.5 py-2 text-center text-slate-600">
                                   {row.fed ?? '-'}
                                 </td>
+                                {hasClubCol && (
+                                  <td className="px-3 py-2 text-left text-slate-700 whitespace-nowrap">
+                                    {row.club || '-'}
+                                  </td>
+                                )}
                                 {hasCategoryCol && (
                                   <td className="px-2.5 py-2 text-center text-slate-700 whitespace-nowrap">
                                     {row.category ?? '-'}
-                                  </td>
-                                )}
-                                {hasClubCol && (
-                                  <td className="px-3 py-2 text-left text-slate-700 whitespace-nowrap">
-                                    {row.club ?? '-'}
                                   </td>
                                 )}
                                 <td className="font-mono-tabular px-2.5 py-2 text-center font-extrabold text-[#0F2342]">

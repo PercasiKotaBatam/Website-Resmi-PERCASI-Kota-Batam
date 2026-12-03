@@ -17,6 +17,7 @@ import {
   filterAthleteMatchRecords,
   filterAthletes,
   filterPairingsByRound,
+  filterTournaments,
   formatAthleteBirthDisplay,
   formatAthleteCategoryLabel,
   formatAthleteLocation,
@@ -49,6 +50,7 @@ import {
   parseStandingsExcelBuffer,
   parseStandingsJson,
   parseThreeSheetTournamentExcelBuffer,
+  parseTournamentDateTimestamp,
   pickAuthoritativePortalData,
   resolveAthleteCommitteeRole,
   resolveAthleteIdentifierFromSlug,
@@ -56,6 +58,7 @@ import {
   resolvePublicAssetUrl,
   sortInitialRankings,
   sortRatings,
+  sortTournamentsByDateDesc,
   syncAthletesFromTournaments,
   validatePortalBackup,
   VETERAN_SUBCATEGORY_OPTIONS,
@@ -2782,6 +2785,87 @@ test('Club/Subdistrict headers are supported by standings/initial parsers and us
   );
   const darwinStandingsExport = buildStandingsExportSection(darwin, SEED_ATHLETES);
   assert.ok(darwinStandingsExport.headers.includes('Club/Subdistrict'));
+  const firdausStandingsExport = buildStandingsExportSection(firdaus, SEED_ATHLETES);
+  assert.equal(
+    firdausStandingsExport.headers[firdausStandingsExport.headers.indexOf('FED') + 1],
+    'Club/Subdistrict'
+  );
+  const noClubStandingsTrn: Tournament = {
+    ...darwin,
+    id: 'trn-smp-cols',
+    name: 'Junior Chess Tournament - Kategori SMP',
+    standings: [
+      {
+        rank: 1,
+        sNo: 37,
+        title: 'Non-Gelar',
+        name: 'William Tristan Christian',
+        club: '-',
+        rating: 0,
+        fed: 'INA',
+        points: 6.5,
+        pointsDisplay: '6½',
+        res: 0,
+        buchholz: 28,
+        bhDisplay: '28',
+        sb: '22.25',
+        ps: '25',
+        ratingChange: 0,
+      },
+    ],
+  };
+  const smpExport = buildStandingsExportSection(noClubStandingsTrn, SEED_ATHLETES);
+  const fedIdx = smpExport.headers.indexOf('FED');
+  assert.equal(smpExport.headers[fedIdx + 1], 'Club/Subdistrict');
+  assert.equal(smpExport.headers[fedIdx + 2], 'Pts.');
+});
+
+test('sortTournamentsByDateDesc and filterTournaments automatically sort tournaments newest first', () => {
+  assert.ok(
+    parseTournamentDateTimestamp('28 November 2026') >
+      parseTournamentDateTimestamp('18 September 2026')
+  );
+  assert.ok(
+    parseTournamentDateTimestamp('18 September 2026') >
+      parseTournamentDateTimestamp('5 Juli 2026')
+  );
+  assert.ok(
+    parseTournamentDateTimestamp('10/01/2027') >
+      parseTournamentDateTimestamp('2026-12-15')
+  );
+
+  const firdaus = SEED_TOURNAMENTS.find((t) => t.id === 'trn-kejurkot-2026')!;
+  const darwin = SEED_TOURNAMENTS.find((t) => t.id === 'trn-darwin-cup-2026')!;
+  const unordered: Tournament[] = [
+    { ...firdaus, startDate: '5 Juli 2026', endDate: '5 Juli 2026' },
+    {
+      ...firdaus,
+      id: 'trn-smp',
+      name: 'Junior Chess Tournament - Kategori SMP',
+      startDate: '18 September 2026',
+      endDate: '18 September 2026',
+    },
+    { ...darwin, startDate: '28 November 2026', endDate: '29 November 2026' },
+    {
+      ...firdaus,
+      id: 'trn-jan-2027',
+      name: 'Open Turnamen Januari 2027',
+      startDate: '12 Januari 2027',
+      endDate: '12 Januari 2027',
+    },
+  ];
+
+  const sorted = sortTournamentsByDateDesc(unordered);
+  assert.deepEqual(
+    sorted.map((t) => t.id),
+    ['trn-jan-2027', 'trn-darwin-cup-2026', 'trn-smp', 'trn-kejurkot-2026']
+  );
+
+  const filtered = filterTournaments(unordered, '', 'Semua');
+  assert.deepEqual(
+    filtered.map((t) => t.id),
+    ['trn-jan-2027', 'trn-darwin-cup-2026', 'trn-smp', 'trn-kejurkot-2026']
+  );
 });
 
 

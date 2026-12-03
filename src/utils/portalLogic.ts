@@ -433,13 +433,117 @@ export function getInitials(fullName: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+const TOURNAMENT_MONTH_MAP: Record<string, number> = {
+  jan: 0,
+  januari: 0,
+  january: 0,
+  feb: 1,
+  februari: 1,
+  february: 1,
+  peb: 1,
+  pebruari: 1,
+  mar: 2,
+  maret: 2,
+  march: 2,
+  apr: 3,
+  april: 3,
+  mei: 4,
+  may: 4,
+  jun: 5,
+  juni: 5,
+  june: 5,
+  jul: 6,
+  juli: 6,
+  july: 6,
+  agu: 7,
+  agustus: 7,
+  agt: 7,
+  aug: 7,
+  august: 7,
+  sep: 8,
+  sept: 8,
+  september: 8,
+  okt: 9,
+  oktober: 9,
+  oct: 9,
+  october: 9,
+  nov: 10,
+  nop: 10,
+  november: 10,
+  des: 11,
+  desember: 11,
+  dec: 11,
+  december: 11,
+};
+
+export function parseTournamentDateTimestamp(rawDate?: string): number {
+  const cleaned = String(rawDate ?? '').trim();
+  if (!cleaned) return 0;
+
+  // ISO format YYYY-MM-DD or YYYY/MM/DD
+  const isoMatch = cleaned.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    const year = Number.parseInt(isoMatch[1], 10);
+    const month = Number.parseInt(isoMatch[2], 10) - 1;
+    const day = Number.parseInt(isoMatch[3], 10);
+    return Date.UTC(year, Math.max(0, Math.min(11, month)), Math.max(1, Math.min(31, day)));
+  }
+
+  // Numeric DD/MM/YYYY or DD-MM-YYYY
+  const dmyNumMatch = cleaned.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b/);
+  if (dmyNumMatch) {
+    const day = Number.parseInt(dmyNumMatch[1], 10);
+    const month = Number.parseInt(dmyNumMatch[2], 10) - 1;
+    const year = Number.parseInt(dmyNumMatch[3], 10);
+    return Date.UTC(year, Math.max(0, Math.min(11, month)), Math.max(1, Math.min(31, day)));
+  }
+
+  // Indonesian / English date strings e.g. "28 November 2026", "5 Juli 2026", "28 - 29 Nov 2026", "November 2026"
+  const namedMonthRegex = /(?:(\d{1,2})\s*(?:[-–—]\s*\d{1,2}\s*)?)?([A-Za-z]+)[.,\s]+(\d{4})/g;
+  let match: RegExpExecArray | null;
+  while ((match = namedMonthRegex.exec(cleaned)) !== null) {
+    const monthKey = match[2].toLowerCase();
+    if (monthKey in TOURNAMENT_MONTH_MAP) {
+      const day = match[1] ? Number.parseInt(match[1], 10) : 1;
+      const month = TOURNAMENT_MONTH_MAP[monthKey];
+      const year = Number.parseInt(match[3], 10);
+      return Date.UTC(year, month, Math.max(1, Math.min(31, day)));
+    }
+  }
+
+  // Year-only fallback e.g. "2026"
+  const yearOnlyMatch = cleaned.match(/\b(19\d{2}|20\d{2})\b/);
+  if (yearOnlyMatch) {
+    return Date.UTC(Number.parseInt(yearOnlyMatch[1], 10), 0, 1);
+  }
+
+  const nativeMs = Date.parse(cleaned);
+  return Number.isFinite(nativeMs) ? nativeMs : 0;
+}
+
+export function sortTournamentsByDateDesc(tournaments: Tournament[]): Tournament[] {
+  return tournaments
+    .map((trn, index) => ({
+      trn,
+      index,
+      startMs: parseTournamentDateTimestamp(trn.startDate),
+      endMs: parseTournamentDateTimestamp(trn.endDate),
+    }))
+    .sort((a, b) => {
+      if (b.startMs !== a.startMs) return b.startMs - a.startMs;
+      if (b.endMs !== a.endMs) return b.endMs - a.endMs;
+      return a.index - b.index;
+    })
+    .map((item) => item.trn);
+}
+
 export function filterTournaments(
   tournaments: Tournament[],
   query: string,
   status: Tournament['status'] | 'Semua' = 'Semua'
 ): Tournament[] {
   const q = query.trim().toLowerCase();
-  return tournaments.filter((t) => {
+  const filtered = tournaments.filter((t) => {
     if (status !== 'Semua' && t.status !== status) return false;
     if (!q) return true;
     return [t.name, t.venue, t.chiefArbiter, t.timeControlCategory]
@@ -447,6 +551,7 @@ export function filterTournaments(
       .toLowerCase()
       .includes(q);
   });
+  return sortTournamentsByDateDesc(filtered);
 }
 
 export interface StandingsParseResult {
@@ -3004,7 +3109,8 @@ export function buildAthleteDetailProfile(
     return false;
   };
 
-  tournaments.forEach((tournament) => {
+  const orderedTournaments = sortTournamentsByDateDesc(tournaments);
+  orderedTournaments.forEach((tournament) => {
     const tournamentInitMatch = Array.isArray(tournament.initialRankings)
       ? tournament.initialRankings.find((ir) => matchesTargetPlayer(ir.name))
       : undefined;

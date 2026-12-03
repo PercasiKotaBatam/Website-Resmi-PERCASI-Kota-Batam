@@ -92,16 +92,17 @@ export function buildStandingsExportSection(
   }
 
   const hasCategoryCol = standings.some((row) => Boolean(row.category));
-  const hasClubCol =
+  const hasNonEmptyClub =
     !hasCategoryCol &&
     standings.some((row) => Boolean(row.club) && row.club !== '-');
+  const hasClubCol = true;
   const hasResCol = standings.some((row) => row.res !== undefined);
   const hasRatingDeltaCol =
-    hasResCol || hasClubCol || standings.some((row) => row.ratingChange !== 0);
+    hasResCol || hasNonEmptyClub || standings.some((row) => row.ratingChange !== 0);
 
   const headers: string[] = ['Rank', 'S. No.', 'Name', 'Rating', 'FED'];
-  if (hasCategoryCol) headers.push('Category');
   if (hasClubCol) headers.push('Club/Subdistrict');
+  if (hasCategoryCol) headers.push('Category');
   headers.push('Pts.', hasResCol ? 'Res' : 'DE', 'BH', 'SB', 'PS');
   if (hasRatingDeltaCol) headers.push('Rating +/-');
 
@@ -113,8 +114,8 @@ export function buildStandingsExportSection(
       row.rating ?? '-',
       row.fed ?? '-',
     ];
+    if (hasClubCol) line.push(row.club || '-');
     if (hasCategoryCol) line.push(row.category ?? '-');
-    if (hasClubCol) line.push(row.club ?? '-');
     line.push(
       row.pointsDisplay ?? row.points.toFixed(1),
       hasResCol ? (row.res ?? 0) : (row.de ?? 0),

@@ -30,6 +30,7 @@ import {
   getAthleteCity,
   getTopAthletes,
   resolveAthleteCommitteeRole,
+  sortTournamentsByDateDesc,
 } from '../utils/portalLogic';
 import { compressHomePhotoToBase64 } from '../utils/storage';
 import { AthleteAvatar } from './AthleteAvatar';
@@ -326,14 +327,19 @@ export function HomeView({
     [athletes, topTab]
   );
 
+  const sortedTournaments = useMemo(
+    () => sortTournamentsByDateDesc(tournaments),
+    [tournaments]
+  );
+
   const spotlightTournament = useMemo(
     () =>
-      tournaments.find(
+      sortedTournaments.find(
         (t) =>
           t.id === 'trn-darwin-cup-2026' ||
           /darwin cup 2026/i.test(t.name)
-      ) ?? tournaments[0],
-    [tournaments]
+      ) ?? sortedTournaments[0],
+    [sortedTournaments]
   );
 
   const quickSearchResults = useMemo(() => {
@@ -354,13 +360,13 @@ export function HomeView({
           .includes(q);
       })
       .slice(0, 4);
-    const matchedTournaments = tournaments
+    const matchedTournaments = sortedTournaments
       .filter((t) =>
         [t.name, t.venue, t.chiefArbiter].join(' ').toLowerCase().includes(q)
       )
       .slice(0, 3);
     return { matchedAthletes, matchedTournaments };
-  }, [athletes, tournaments, quickQuery]);
+  }, [athletes, sortedTournaments, quickQuery]);
 
   return (
     <div className="space-y-12 pb-16">
@@ -1241,7 +1247,7 @@ export function HomeView({
             </div>
 
             <div className="mt-4 space-y-4">
-              {tournaments.slice(0, 3).map((trn) => (
+              {sortedTournaments.slice(0, 3).map((trn) => (
                 <article
                   key={trn.id}
                   className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300"
@@ -1339,7 +1345,7 @@ export function HomeView({
           </div>
 
           <div className="mt-5 grid gap-5 md:grid-cols-3">
-            {tournaments.slice(0, 3).map((trn) => (
+            {sortedTournaments.slice(0, 3).map((trn) => (
               <article
                 key={trn.id}
                 className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300"

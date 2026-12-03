@@ -562,7 +562,7 @@ export function parseStandingsJson(jsonText: string): StandingsParseResult {
 
 export function generateSampleCsvTemplate(): string {
   return [
-    'Rank,S. No.,Name,Rating,FED,Club,Pts.,Res,BH,SB,PS,Rating +/-',
+    'Rank,S. No.,Name,Rating,FED,Club/Subdistrict,Pts.,Res,BH,SB,PS,Rating +/-',
     '1,1,Godfrid Harry Mollyson Siregar,2243,INA,Semanggi Chess Club,6.5,0,31.5,"31,5",27,14',
     '2,2,Nurdin Simanjuntak,1960,INA,-,6.0,0,30.0,"28,0",25,10',
     '3,3,Sahat Sitanggang,2033,INA,-,5.5,0,29.5,"25,5",24,8',
@@ -648,8 +648,8 @@ export function parseStandingsMatrix(rows: unknown[][]): StandingsParseResult {
     2
   );
   const clubIdx = findExactOrPartialIdx(
-    ['klub', 'club', 'kecamatan', 'kota'],
-    ['klub', 'club', 'kecamatan', 'kota'],
+    ['clubsubdistrict', 'citysubdistrict', 'subdistrict', 'klub', 'club', 'kecamatan', 'kota'],
+    ['clubsubdistrict', 'citysubdistrict', 'subdistrict', 'klub', 'club', 'kecamatan', 'kota'],
     3
   );
   const ratingIdx = findExactOrPartialIdx(
@@ -859,7 +859,7 @@ export function parseStandingsExcelBuffer(
 
 export function generateSampleExcelBytes(): Uint8Array {
   const aoa = [
-    ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
+    ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club/Subdistrict', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
     [1, 1, 'Godfrid Harry Mollyson Siregar', 2243, 'INA', 'Semanggi Chess Club', '6½', 0, 31.5, '31,50', 27, 14],
     [2, 2, 'Nurdin Simanjuntak', 1960, 'INA', '-', 6, 0, 30, '28,00', 25, 10],
     [3, 3, 'Sahat Sitanggang', 2033, 'INA', '-', '5½', 0, 29.5, '25,50', 24, 8],
@@ -1647,7 +1647,7 @@ export function generateThreeSheetTournamentExcelBytes(): Uint8Array {
     [1, 3, 5, 'Jonathan Charmian Vivaldy', '1', '1 - 0', '0', 'Jon Toni', 6],
   ];
   const klasemenAoa = [
-    ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
+    ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club/Subdistrict', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
     [1, 1, 'Godfrid Harry Mollyson Siregar', 2243, 'INA', 'Semanggi Chess Club', '6½', 0, 31.5, '31,50', 27, 14],
     [2, 3, 'Nurdin Simanjuntak', 1960, 'INA', '-', 6, 0, 30, '28,00', 25, 10],
     [3, 2, 'Sahat Sitanggang', 2033, 'INA', '-', '5½', 0, 29.5, '25,50', 24, 8],
@@ -1729,6 +1729,7 @@ export function parseInitialRankingsMatrix(
         'gender',
         'fed',
         'clubcity',
+        'clubsubdistrict',
         'citysubdistrict',
         'subdistrict',
         'club',
@@ -1794,8 +1795,8 @@ export function parseInitialRankingsMatrix(
   );
   const fedIdx = findExactOrPartialIdx(['fed', 'federasi', 'negara'], ['fed'], -1);
   const clubIdx = findExactOrPartialIdx(
-    ['citysubdistrict', 'subdistrict', 'clubcity', 'kotakecamatan', 'klubkota', 'club', 'klub', 'city', 'kota', 'kecamatan', 'asal'],
-    ['citysubdistrict', 'subdistrict', 'clubcity', 'club', 'klub', 'city', 'kota', 'kecamatan'],
+    ['clubsubdistrict', 'citysubdistrict', 'subdistrict', 'clubcity', 'kotakecamatan', 'klubkota', 'club', 'klub', 'city', 'kota', 'kecamatan', 'asal'],
+    ['clubsubdistrict', 'citysubdistrict', 'subdistrict', 'clubcity', 'club', 'klub', 'city', 'kota', 'kecamatan'],
     hasHeaderRow ? -1 : 5
   );
   const categoryIdx = findExactOrPartialIdx(
@@ -1978,14 +1979,14 @@ export function generateSampleInitialRankingsExcelBytes(
 ): Uint8Array {
   const aoa = useDualRating
     ? [
-        ['S. No.', 'Gelar', 'Name', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'City/Subdistrict'],
+        ['S. No.', 'Gelar', 'Name', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'Club/Subdistrict'],
         [1, 'NM', 'Godfrid Harry Mollyson Siregar', 'Putra', 2243, '-', 'INA', 'Sagulung'],
         [2, 'MP', 'Suhandri', 'Putra', 1992, '-', 'INA', 'KOCAK'],
         [3, '', 'Jonathan Charmian Vivaldy', 'Putra', 1896, 1875, 'INA', 'Semanggi'],
         [4, '', 'Wahyu Rizky Pratama', 'Putra', '-', '-', 'INA', 'Bengkong'],
       ]
     : [
-        ['S. No.', 'Gelar', 'Name', 'Gender', 'Rating', 'FED', 'City/Subdistrict'],
+        ['S. No.', 'Gelar', 'Name', 'Gender', 'Rating', 'FED', 'Club/Subdistrict'],
         [1, 'NM', 'Godfrid Harry Mollyson Siregar', 'Putra', 2243, 'INA', 'Sagulung'],
         [2, 'MP', 'Suhandri', 'Putra', 1992, 'INA', 'KOCAK'],
         [3, '', 'Jonathan Charmian Vivaldy', 'Putra', 1896, 'INA', 'Semanggi'],
@@ -2097,7 +2098,8 @@ export interface AthleteTournamentStandingSummary {
   tournamentName: string;
   date: string;
   timeControlCategory: Tournament['timeControlCategory'];
-  rank: number;
+  rank?: number;
+  statusLabel?: string;
   totalParticipants: number;
   pointsDisplay: string;
   bhDisplay?: string;
@@ -3079,14 +3081,20 @@ export function buildAthleteDetailProfile(
       a.round !== b.round ? a.round - b.round : a.board - b.board
     );
     const seenRoundsInTournament = new Set<number>();
+    let tournamentMatchCount = 0;
+    let tournamentMatchPoints = 0;
 
     sortedPairings.forEach((pairing) => {
       const matchesWhite =
         matchesTargetPlayer(pairing.whiteName) ||
-        (tournamentSeed !== undefined && pairing.whiteSeed === tournamentSeed);
+        (tournamentSeed !== undefined &&
+          !String(pairing.whiteName ?? '').trim() &&
+          pairing.whiteSeed === tournamentSeed);
       const matchesBlack =
         matchesTargetPlayer(pairing.blackName) ||
-        (tournamentSeed !== undefined && pairing.blackSeed === tournamentSeed);
+        (tournamentSeed !== undefined &&
+          !String(pairing.blackName ?? '').trim() &&
+          pairing.blackSeed === tournamentSeed);
 
       if (!matchesWhite && !matchesBlack) return;
       if (seenRoundsInTournament.has(pairing.round)) return;
@@ -3094,6 +3102,12 @@ export function buildAthleteDetailProfile(
 
       const color: 'Putih' | 'Hitam' = matchesWhite ? 'Putih' : 'Hitam';
       const { outcome, isForfeit: parsedIsForfeit } = evaluatePairingOutcome(pairing.result, color);
+      tournamentMatchCount += 1;
+      if (outcome === 'Menang') {
+        tournamentMatchPoints += 1;
+      } else if (outcome === 'Remis') {
+        tournamentMatchPoints += 0.5;
+      }
 
       if (outcome === 'Berlangsung') {
         ongoingGames += 1;
@@ -3129,7 +3143,9 @@ export function buildAthleteDetailProfile(
         (opponentSlug && opponentSlug !== 'atlet'
           ? standingBySlug.get(opponentSlug)
           : undefined) ??
-        (opponentSeed !== undefined ? standingBySeed.get(opponentSeed) : undefined);
+        (!String(opponentName ?? '').trim() && opponentSeed !== undefined
+          ? standingBySeed.get(opponentSeed)
+          : undefined);
 
       matches.push({
         tournamentId: tournament.id,
@@ -3164,6 +3180,43 @@ export function buildAthleteDetailProfile(
         isForfeit,
       });
     });
+
+    if (!standing && (tournamentMatchCount > 0 || Boolean(tournamentInitMatch))) {
+      const formattedPoints =
+        tournamentMatchCount > 0
+          ? tournamentMatchPoints === 0.5
+            ? '½'
+            : tournamentMatchPoints % 1 === 0.5
+              ? `${Math.floor(tournamentMatchPoints)}½`
+              : String(tournamentMatchPoints)
+          : '-';
+      const statusLabel =
+        tournament.status === 'Sedang Berlangsung'
+          ? 'Berlangsung'
+          : tournamentInitMatch?.sNo
+            ? `No. Awal #${tournamentInitMatch.sNo}`
+            : 'Peserta';
+      standingsRecords.push({
+        tournamentId: tournament.id,
+        tournamentName: tournament.name,
+        date:
+          tournament.id === 'trn-kejurkot-2026'
+            ? '5 Juli 2026'
+            : `${tournament.startDate} – ${tournament.endDate}`,
+        timeControlCategory: tournament.timeControlCategory,
+        statusLabel,
+        totalParticipants: Math.max(
+          tournament.standings.length,
+          tournament.initialRankings?.length ?? 0,
+          tournament.participantsCount
+        ),
+        pointsDisplay: formattedPoints,
+        bhDisplay: '-',
+        sb: '-',
+        ps: '-',
+        ratingChange: 0,
+      });
+    }
   });
 
   const whiteStats = finalizeColorStats(whiteWins, whiteDraws, whiteLosses);

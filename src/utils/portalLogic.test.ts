@@ -80,6 +80,8 @@ import {
 } from '../data/seedData';
 import { loadPortalData, migratePortalData, savePortalData } from './storage';
 import {
+  buildInitialRankExportSection,
+  buildStandingsExportSection,
   buildTournamentExportFilename,
   generateTournamentDocHtml,
   generateTournamentExcelBytes,
@@ -1531,7 +1533,7 @@ test('generateSampleExcelBytes uses 12 Klasemen Akhir display columns and round-
     'Name',
     'Rating',
     'FED',
-    'Club',
+    'Club/Subdistrict',
     'Pts.',
     'Res',
     'BH',
@@ -2676,6 +2678,112 @@ test('Unicode en-dash/em-dash pairing results sum existing & newly uploaded tour
   assert.equal(initRes.errors.length, 0);
   assert.equal(initRes.entries[0]?.clubCity, 'Batam Kota');
 });
+
+test('buildAthleteDetailProfile prevents cross-player seed collision and includes participated tournaments without final standings in standingsRecords', () => {
+  // 1) Azka Abqori Sofendra is #32 in FIRDAUS_CUP_INITIAL_RANKINGS while Dendra Sitohang is #32 in Firdaus Cup pairings/standings.
+  //    Azka must NOT falsely receive Dendra Sitohang's Firdaus Cup matches, AND Firdaus Cup 2026 must still appear in Azka's standingsRecords.
+  const azka = buildAthleteDetailProfile('Azka Abqori Sofendra', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(
+    azka.matches.some((m) => m.tournamentId === 'trn-kejurkot-2026'),
+    false,
+    'Azka must not inherit Dendra Sitohang Firdaus Cup pairings via sNo 32 collision'
+  );
+  const azkaFirdausArchive = azka.standingsRecords.find(
+    (r) => r.tournamentId === 'trn-kejurkot-2026'
+  );
+  assert.ok(azkaFirdausArchive, 'Firdaus Cup 2026 must appear in Azka standingsRecords');
+  assert.equal(azkaFirdausArchive.rank, undefined);
+  assert.equal(azkaFirdausArchive.statusLabel, 'No. Awal #32');
+  assert.equal(azkaFirdausArchive.pointsDisplay, '-');
+
+  const azkaDarwinArchive = azka.standingsRecords.find(
+    (r) => r.tournamentId === 'trn-darwin-cup-2026'
+  );
+  assert.ok(azkaDarwinArchive);
+  assert.equal(azkaDarwinArchive.rank, 49);
+
+  // 2) Participant who played pairings without a standings row appears in standingsRecords with computed points
+  const ongoingTourney: Tournament = {
+    ...SEED_TOURNAMENTS[0]!,
+    id: 'trn-ongoing-sync',
+    name: 'Turnamen Berlangsung Test',
+    status: 'Sedang Berlangsung',
+    participantsCount: 24,
+    standings: [],
+    initialRankings: [
+      { sNo: 4, name: 'Suhandri', rating: 1992, fed: 'INA', clubCity: 'Sagulung' },
+      { sNo: 10, name: 'Dedi Saputra', rating: '-', fed: 'INA', clubCity: 'Batu Aji' },
+    ],
+    pairings: [
+      {
+        round: 1,
+        board: 4,
+        whiteSeed: 4,
+        whiteName: 'Suhandri',
+        whitePoints: 1,
+        result: '1 - 0',
+        blackPoints: 0,
+        blackName: 'Lawan Satu',
+        blackSeed: 12,
+      },
+      {
+        round: 2,
+        board: 3,
+        whiteSeed: 8,
+        whiteName: 'Lawan Dua',
+        whitePoints: 1.5,
+        result: '½ - ½',
+        blackPoints: 1.5,
+        blackName: 'Suhandri',
+        blackSeed: 4,
+      },
+    ],
+  };
+
+  const suhandriOngoing = buildAthleteDetailProfile('Suhandri', SEED_ATHLETES, [ongoingTourney]);
+  assert.equal(suhandriOngoing.standingsRecords.length, 1);
+  assert.equal(suhandriOngoing.standingsRecords[0]?.tournamentId, 'trn-ongoing-sync');
+  assert.equal(suhandriOngoing.standingsRecords[0]?.statusLabel, 'Berlangsung');
+  assert.equal(suhandriOngoing.standingsRecords[0]?.pointsDisplay, '1½');
+  assert.equal(suhandriOngoing.standingsRecords[0]?.totalParticipants, 24);
+});
+
+test('Club/Subdistrict headers are supported by standings/initial parsers and used in exports', () => {
+  const standingsCsv = [
+    'Rank,S. No.,Name,Rating,FED,Club/Subdistrict,Pts.,Res,BH,SB,PS,Rating +/-',
+    '1,1,Suhandri,1992,INA,Sagulung,5,0,24,"18,5",20,+5',
+  ].join('\n');
+  const parsedStandings = parseStandingsCsv(standingsCsv);
+  assert.equal(parsedStandings.errors.length, 0);
+  assert.equal(parsedStandings.standings[0]?.club, 'Sagulung');
+
+  const initExcel = XLSX.write(
+    {
+      SheetNames: ['Peringkat Awal'],
+      Sheets: {
+        'Peringkat Awal': XLSX.utils.aoa_to_sheet([
+          ['S. No.', 'Name', 'Gender', 'Rating', 'FED', 'Club/Subdistrict'],
+          [1, 'Suhandri', 'Putra', 1992, 'INA', 'SSC'],
+        ]),
+      },
+    },
+    { bookType: 'xlsx', type: 'array' }
+  ) as ArrayBuffer;
+  const parsedInit = parseInitialRankingsExcelBuffer(initExcel);
+  assert.equal(parsedInit.errors.length, 0);
+  assert.equal(parsedInit.entries[0]?.clubCity, 'SSC');
+
+  const firdaus = SEED_TOURNAMENTS.find((t) => t.id === 'trn-kejurkot-2026')!;
+  const darwin = SEED_TOURNAMENTS.find((t) => t.id === 'trn-darwin-cup-2026')!;
+  const firdausInitExport = buildInitialRankExportSection(firdaus, SEED_ATHLETES);
+  assert.equal(
+    firdausInitExport.headers[firdausInitExport.headers.length - 1],
+    'Club/Subdistrict'
+  );
+  const darwinStandingsExport = buildStandingsExportSection(darwin, SEED_ATHLETES);
+  assert.ok(darwinStandingsExport.headers.includes('Club/Subdistrict'));
+});
+
 
 
 

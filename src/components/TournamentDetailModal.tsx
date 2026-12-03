@@ -724,7 +724,7 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-16 px-2 py-2.5 text-center">Rank</th>
                               <th scope="col" className="w-16 px-2 py-2.5 text-center">S.No</th>
                               <th scope="col" className="px-2.5 py-2.5">Nama Peserta</th>
-                              <th scope="col" className="w-40 px-2.5 py-2.5">Klub / Wilayah</th>
+                              <th scope="col" className="w-40 px-2.5 py-2.5">Club/Subdistrict</th>
                               <th scope="col" className="w-20 px-2 py-2.5 text-center">Poin</th>
                               <th scope="col" className="w-24 px-2 py-2.5 text-center">+/- Rtg</th>
                             </tr>
@@ -880,8 +880,8 @@ export function TournamentDetailModal({
                               </th>
                             )}
                             {hasClubCol && (
-                              <th scope="col" className="px-3 py-2.5 text-center whitespace-nowrap">
-                                Club
+                              <th scope="col" className="px-3 py-2.5 text-left whitespace-nowrap">
+                                Club/Subdistrict
                               </th>
                             )}
                             <th scope="col" className="w-14 px-2.5 py-2.5 text-center whitespace-nowrap">
@@ -948,7 +948,7 @@ export function TournamentDetailModal({
                                   </td>
                                 )}
                                 {hasClubCol && (
-                                  <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                                  <td className="px-3 py-2 text-left text-slate-700 whitespace-nowrap">
                                     {row.club ?? '-'}
                                   </td>
                                 )}
@@ -1005,7 +1005,7 @@ export function TournamentDetailModal({
                           Nama Pemain
                         </th>
                         <th scope="col" className="px-3 py-3">
-                          Klub / Kecamatan
+                          Club/Subdistrict
                         </th>
                         <th scope="col" className="px-3 py-3 text-right">
                           Poin
@@ -1425,8 +1425,8 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-20 px-2 py-2.5">
                                 FED
                               </th>
-                              <th scope="col" className="px-2 py-2.5 text-center">
-                                City/Subdistrict
+                              <th scope="col" className="px-2 py-2.5 text-left">
+                                Club/Subdistrict
                               </th>
                               <th scope="col" className="w-12 px-2 py-2.5 text-center">
                                 Hapus
@@ -1534,16 +1534,16 @@ export function TournamentDetailModal({
                                     className="font-mono-tabular h-8 w-16 rounded border border-slate-300 px-1.5 text-center text-xs uppercase focus:border-[#0F2342] focus:outline-none"
                                   />
                                 </td>
-                                <td className="px-2 py-1.5 text-center">
+                                <td className="px-2 py-1.5 text-left">
                                   <input
                                     type="text"
-                                    aria-label={`City/Subdistrict ${row.name || row.sNo}`}
+                                    aria-label={`Club/Subdistrict ${row.name || row.sNo}`}
                                     value={row.clubCity}
                                     onChange={(e) =>
                                       handleUpdateDraftRow(row.rowKey, 'clubCity', e.target.value)
                                     }
-                                    placeholder="City / Subdistrict"
-                                    className="h-8 w-full min-w-[130px] rounded border border-slate-300 px-2 text-center text-xs focus:border-[#0F2342] focus:outline-none"
+                                    placeholder="Club / Subdistrict"
+                                    className="h-8 w-full min-w-[130px] rounded border border-slate-300 px-2 text-left text-xs focus:border-[#0F2342] focus:outline-none"
                                   />
                                 </td>
                                 <td className="px-2 py-1.5 text-center">
@@ -1653,8 +1653,8 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-16 px-3 py-2.5 text-center whitespace-nowrap">
                                 FED
                               </th>
-                              <th scope="col" className="px-3 py-2.5 text-center whitespace-nowrap">
-                                City/Subdistrict
+                              <th scope="col" className="px-3 py-2.5 text-left whitespace-nowrap">
+                                Club/Subdistrict
                               </th>
                             </tr>
                           </thead>
@@ -1698,7 +1698,7 @@ export function TournamentDetailModal({
                                 <td className="font-mono-tabular px-3 py-2 text-center text-slate-600">
                                   {row.fed ?? '-'}
                                 </td>
-                                <td className="px-3 py-2 text-center text-slate-700 whitespace-nowrap">
+                                <td className="px-3 py-2 text-left text-slate-700 whitespace-nowrap">
                                   {row.clubCity ?? row.club ?? '-'}
                                 </td>
                               </tr>
@@ -1729,8 +1729,8 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-16 px-3 py-2.5 text-center whitespace-nowrap">
                                 FED
                               </th>
-                              <th scope="col" className="px-3 py-2.5 text-center whitespace-nowrap">
-                                City/Subdistrict
+                              <th scope="col" className="px-3 py-2.5 text-left whitespace-nowrap">
+                                Club/Subdistrict
                               </th>
                             </tr>
                           </thead>
@@ -1771,7 +1771,7 @@ export function TournamentDetailModal({
                                 <td className="font-mono-tabular px-3 py-2 text-center text-slate-600">
                                   {row.fed ?? '-'}
                                 </td>
-                                <td className="px-3 py-2 text-center text-slate-700 whitespace-nowrap">
+                                <td className="px-3 py-2 text-left text-slate-700 whitespace-nowrap">
                                   {row.clubCity ?? row.club ?? '-'}
                                 </td>
                               </tr>
@@ -1864,7 +1864,7 @@ export function TournamentDetailModal({
                                 Nama Pemain
                               </th>
                               <th scope="col" className="px-3 py-3">
-                                Klub / Kecamatan
+                                Club/Subdistrict
                               </th>
                             </tr>
                           </thead>

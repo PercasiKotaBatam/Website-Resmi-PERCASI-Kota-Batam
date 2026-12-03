@@ -837,7 +837,7 @@ export function UploadTournamentModal({
                             <th className="min-w-[220px] px-3 py-2 text-center whitespace-nowrap">Name</th>
                             <th className="px-2.5 py-2 text-center whitespace-nowrap">Rating</th>
                             <th className="px-2.5 py-2 text-center whitespace-nowrap">FED</th>
-                            <th className="px-2.5 py-2 text-center whitespace-nowrap">Club</th>
+                            <th className="px-2.5 py-2 text-left whitespace-nowrap">Club/Subdistrict</th>
                             <th className="px-2.5 py-2 text-center whitespace-nowrap">Pts.</th>
                             <th className="px-2.5 py-2 text-center whitespace-nowrap">Res</th>
                             <th className="px-2.5 py-2 text-center whitespace-nowrap">BH</th>
@@ -904,7 +904,7 @@ export function UploadTournamentModal({
                         <th className="min-w-[230px] px-2 py-2.5 text-center whitespace-nowrap">Name</th>
                         <th className="w-20 px-2 py-2.5 text-center whitespace-nowrap">Rating</th>
                         <th className="w-16 px-2 py-2.5 text-center whitespace-nowrap">FED</th>
-                        <th className="min-w-[140px] px-2 py-2.5 text-center whitespace-nowrap">Club</th>
+                        <th className="min-w-[140px] px-2 py-2.5 text-left whitespace-nowrap">Club/Subdistrict</th>
                         <th className="w-16 px-2 py-2.5 text-center whitespace-nowrap">Pts.</th>
                         <th className="w-14 px-2 py-2.5 text-center whitespace-nowrap">Res</th>
                         <th className="w-20 px-2 py-2.5 text-center whitespace-nowrap">BH</th>

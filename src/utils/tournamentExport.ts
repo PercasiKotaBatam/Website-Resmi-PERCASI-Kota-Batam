@@ -71,7 +71,7 @@ export function buildStandingsExportSection(
       id: 'standings',
       sheetName: 'Klasemen Akhir',
       heading: `Klasemen Akhir (${standings.length} Peserta)`,
-      headers: ['Peringkat', 'Gelar', 'Nama Pemain', 'Klub / Wilayah', 'Poin', 'Buchholz', 'Rating +/-'],
+      headers: ['Peringkat', 'Gelar', 'Nama Pemain', 'Club/Subdistrict', 'Poin', 'Buchholz', 'Rating +/-'],
       rows: standings.map((row) => {
         const { displayName, masterTitle } = getPlayerDisplayParts(
           row.name,
@@ -101,7 +101,7 @@ export function buildStandingsExportSection(
 
   const headers: string[] = ['Rank', 'S. No.', 'Name', 'Rating', 'FED'];
   if (hasCategoryCol) headers.push('Category');
-  if (hasClubCol) headers.push('Club');
+  if (hasClubCol) headers.push('Club/Subdistrict');
   headers.push('Pts.', hasResCol ? 'Res' : 'DE', 'BH', 'SB', 'PS');
   if (hasRatingDeltaCol) headers.push('Rating +/-');
 
@@ -172,7 +172,7 @@ export function buildInitialRankExportSection(
       id: 'initialRank',
       sheetName: 'Peringkat Awal',
       heading: `Peringkat Awal (${initialRankings.length} Peserta)`,
-      headers: ['No.', 'Nama', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'City/Subdistrict'],
+      headers: ['No.', 'Nama', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'Club/Subdistrict'],
       rows: initialRankings.map((row) => [
         row.sNo,
         formatPlayerLabel(row.name, athletes, row.title),
@@ -190,7 +190,7 @@ export function buildInitialRankExportSection(
       id: 'initialRank',
       sheetName: 'Peringkat Awal',
       heading: `Peringkat Awal (${initialRankings.length} Peserta)`,
-      headers: ['No.', 'Nama', 'Gender', 'Rating', 'FED', 'City/Subdistrict'],
+      headers: ['No.', 'Nama', 'Gender', 'Rating', 'FED', 'Club/Subdistrict'],
       rows: initialRankings.map((row) => [
         row.sNo,
         formatPlayerLabel(row.name, athletes, row.title),

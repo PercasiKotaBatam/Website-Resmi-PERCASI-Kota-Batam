@@ -1194,7 +1194,9 @@ export function AthleteDetailView({
                           </span>
                         </td>
                         <td className="font-mono-tabular px-4 py-3 text-right font-bold text-[#0F2342]">
-                          #{rec.rank} / {rec.totalParticipants}
+                          {rec.rank !== undefined
+                            ? `#${rec.rank} / ${rec.totalParticipants}`
+                            : (rec.statusLabel ?? 'Peserta')}
                         </td>
                         <td className="font-mono-tabular px-4 py-3 text-right font-extrabold text-[#0F2342]">
                           {rec.pointsDisplay}

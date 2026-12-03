@@ -787,8 +787,8 @@ export function HomeView({
         </div>
       </section>
 
-      {/* Galeri Foto Beranda / Kelola Foto Admin */}
-      {(isAdminMode || orderedHomePhotos.length > 1) && (
+      {/* Kelola Foto Slideshow Beranda (Khusus Mode Admin) */}
+      {isAdminMode && (
         <section
           aria-labelledby="home-gallery-heading"
           data-testid="home-photo-gallery-section"
@@ -800,47 +800,41 @@ export function HomeView({
                 id="home-gallery-heading"
                 className="text-xl font-bold tracking-tight text-[#0F2342]"
               >
-                {isAdminMode
-                  ? 'Kelola Foto Halaman Utama'
-                  : 'Galeri Dokumentasi PERCASI Kota Batam'}
+                Kelola Foto Halaman Utama
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                {isAdminMode
-                  ? 'Ganti foto utama beranda atau tambahkan foto kegiatan baru. Perubahan tersimpan otomatis dan sinkron ke semua perangkat.'
-                  : 'Dokumentasi kegiatan dan kejuaraan resmi catur di Kota Batam.'}
+                Ganti foto utama beranda atau tambahkan foto kegiatan baru untuk slideshow. Perubahan tersimpan otomatis dan sinkron ke semua perangkat.
               </p>
             </div>
 
-            {isAdminMode && (
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openReplacePhotoModal(heroSlides[0])}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Ganti Foto Utama</span>
+              </button>
+              <button
+                type="button"
+                onClick={openAddPhotoModal}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#0F2342] px-3.5 text-xs font-bold text-white hover:bg-[#173360]"
+              >
+                <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>+ Tambah Foto</span>
+              </button>
+              {orderedHomePhotos.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => openReplacePhotoModal(heroSlides[0])}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                  onClick={handleResetDefaultHero}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
                 >
-                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ganti Foto Utama</span>
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Kembalikan Default</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={openAddPhotoModal}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#0F2342] px-3.5 text-xs font-bold text-white hover:bg-[#173360]"
-                >
-                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>+ Tambah Foto</span>
-                </button>
-                {orderedHomePhotos.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleResetDefaultHero}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Kembalikan Default</span>
-                  </button>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {orderedHomePhotos.length === 0 ? (
@@ -851,8 +845,8 @@ export function HomeView({
                 </p>
                 <p className="mt-0.5">
                   Klik <strong>Ganti Foto Utama</strong> untuk mengganti foto hero
-                  atau <strong>+ Tambah Foto</strong> untuk menambahkan foto
-                  galeri ke halaman utama.
+                  atau <strong>+ Tambah Foto</strong> untuk menambahkan foto ke
+                  slideshow halaman utama.
                 </p>
               </div>
             </div>
@@ -885,36 +879,34 @@ export function HomeView({
                     <p className="text-xs font-medium leading-relaxed text-slate-700">
                       {photo.caption || DEFAULT_HERO_CAPTION}
                     </p>
-                    {isAdminMode && (
-                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
-                        {idx > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleSetPrimaryPhoto(photo.id)}
-                            className="inline-flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            <Star className="h-3 w-3 text-amber-600" aria-hidden="true" />
-                            <span>Jadikan Utama</span>
-                          </button>
-                        )}
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                      {idx > 0 && (
                         <button
                           type="button"
-                          onClick={() => openReplacePhotoModal(photo)}
+                          onClick={() => handleSetPrimaryPhoto(photo.id)}
                           className="inline-flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          <Camera className="h-3 w-3" aria-hidden="true" />
-                          <span>Ganti</span>
+                          <Star className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                          <span>Jadikan Utama</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteHomePhoto(photo.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-red-200 bg-red-50 px-2.5 text-[11px] font-semibold text-[#B91C1C] hover:bg-red-100"
-                        >
-                          <Trash2 className="h-3 w-3" aria-hidden="true" />
-                          <span>Hapus</span>
-                        </button>
-                      </div>
-                    )}
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openReplacePhotoModal(photo)}
+                        className="inline-flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Camera className="h-3 w-3" aria-hidden="true" />
+                        <span>Ganti</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteHomePhoto(photo.id)}
+                        className="inline-flex h-8 items-center gap-1 rounded border border-red-200 bg-red-50 px-2.5 text-[11px] font-semibold text-[#B91C1C] hover:bg-red-100"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        <span>Hapus</span>
+                      </button>
+                    </div>
                   </div>
                 </article>
               ))}

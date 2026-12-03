@@ -113,7 +113,12 @@ export function migratePortalData(data: PortalData): PortalData {
 
   safeAthletes.forEach((a) => {
     const legacy = a as Athlete & { percasiId?: string; fideId?: string };
-    const { percasiId: _percasiId, fideId: _fideId, ...rest } = legacy;
+    const {
+      percasiId: _percasiId,
+      fideId: _fideId,
+      committeeRole: _restCommitteeRole,
+      ...rest
+    } = legacy;
     if (rest.id && deletedIdSet.has(rest.id)) {
       return;
     }
@@ -122,6 +127,12 @@ export function migratePortalData(data: PortalData): PortalData {
       normalizedFullName = 'Muhammad Baihaqi';
     } else if (rest.id === 'ath-pengurus-ws2' && /^yurika\s+f\.?\s+angelia$/i.test(normalizedFullName)) {
       normalizedFullName = 'Yurika Fauzia Angelia';
+    } else if (rest.id === 'ath-pengurus-wasit3' && /^henny\s+ginting$/i.test(normalizedFullName)) {
+      normalizedFullName = 'Henny Refelita Ginting';
+    } else if (rest.id === 'ath-fc-046' && /^ismail\s+yudi$/i.test(normalizedFullName)) {
+      normalizedFullName = 'Isma Yudi';
+    } else if (rest.id === 'ath-pengurus-humas' && /^fahrizal$/i.test(normalizedFullName)) {
+      return;
     }
     const key = normalizeAthleteName(normalizedFullName);
     if (key && deletedNameSet.has(key)) {
@@ -145,14 +156,19 @@ export function migratePortalData(data: PortalData): PortalData {
         ? '-'
         : rest.district;
 
-    let committeeRole = rest.committeeRole?.trim()
-      ? rest.committeeRole.trim()
+    let committeeRole = _restCommitteeRole?.trim()
+      ? _restCommitteeRole.trim()
       : seedMatch?.committeeRole;
     if (
       rest.id === 'ath-pengurus-ws2' &&
       committeeRole === 'Wakil Sekretaris PERCASI Kota Batam'
     ) {
       committeeRole = 'Wakil Sekretaris 2 PERCASI Kota Batam';
+    } else if (
+      key === 'paraden pakpahan' &&
+      committeeRole === 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam'
+    ) {
+      committeeRole = undefined;
     }
     const coachTitle = rest.coachTitle ?? seedMatch?.coachTitle;
     const arbiterTitle = rest.arbiterTitle ?? seedMatch?.arbiterTitle;
@@ -307,9 +323,10 @@ export function migratePortalData(data: PortalData): PortalData {
         initialRankings: needsFirdausInitialUpgrade
           ? FIRDAUS_CUP_INITIAL_RANKINGS
           : enrichInitialRankingsMasterTitles(t.initialRankings!, mergedAthletes),
-        standings:
-          safeStandings.length === 0 ? FIRDAUS_CUP_STANDINGS : safeStandings,
-        pairings:
+        standings: (safeStandings.length === 0 ? FIRDAUS_CUP_STANDINGS : safeStandings).map(
+          (row) => (row.name === 'Ismail Yudi' ? { ...row, name: 'Isma Yudi' } : row)
+        ),
+        pairings: (
           safePairings.length === 0 ||
           safePairings.some(
             (p, i) =>
@@ -325,7 +342,12 @@ export function migratePortalData(data: PortalData): PortalData {
               ) >= 0
           )
             ? FIRDAUS_CUP_CANONICAL_PAIRINGS
-            : safePairings,
+            : safePairings
+        ).map((pairing) => ({
+          ...pairing,
+          ...(pairing.whiteName === 'Ismail Yudi' ? { whiteName: 'Isma Yudi' } : {}),
+          ...(pairing.blackName === 'Ismail Yudi' ? { blackName: 'Isma Yudi' } : {}),
+        })),
       };
     });
 

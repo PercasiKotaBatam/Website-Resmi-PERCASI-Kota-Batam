@@ -267,7 +267,7 @@ test('Firdaus Cup 2026 seed contains complete 46-board Round 1 through 7 pairing
   assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[0]?.whiteName, 'Jonathan Charmian Vivaldy');
   assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[0]?.blackName, 'Suhandri, PM');
   assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[0]?.result, '0 - 1');
-  assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[22]?.blackName, 'Ismail Yudi');
+  assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[22]?.blackName, 'Isma Yudi');
   assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[37]?.result, '½ - ½');
   assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[45]?.result, '0F - 0F');
   assert.equal(FIRDAUS_CUP_ROUND_6_PAIRINGS[45]?.blackSeed, 91);
@@ -303,7 +303,8 @@ test('Firdaus Cup 2026 seed contains complete 46-board Round 1 through 7 pairing
 test('normalizeAthleteName and evaluatePairingOutcome handle titles, aliases, and forfeits', () => {
   assert.equal(normalizeAthleteName('Suhandri, PM'), 'suhandri');
   assert.equal(normalizeAthleteName('Godfrid Harry Mollyson Siregar, NM'), 'godfrid harry mollyson siregar');
-  assert.equal(normalizeAthleteName('Isma Yudi'), 'ismail yudi');
+  assert.equal(normalizeAthleteName('Ismail Yudi'), 'isma yudi');
+  assert.equal(normalizeAthleteName('Isma Yudi'), 'isma yudi');
 
   assert.deepEqual(evaluatePairingOutcome('1 - 0', 'Putih'), { outcome: 'Menang', isForfeit: false });
   assert.deepEqual(evaluatePairingOutcome('1 - 0', 'Hitam'), { outcome: 'Kalah', isForfeit: false });
@@ -362,10 +363,10 @@ test('buildAthleteDetailProfile computes White, Black, and Total W/D/L stats acc
   assert.equal(jonathan.matches.every((m) => m.timeControlCategory === 'Catur Cepat'), true);
   assert.equal(jonathan.standingsRecords[0]?.timeControlCategory, 'Catur Cepat');
 
-  const ismail = buildAthleteDetailProfile('Isma Yudi', SEED_ATHLETES, SEED_TOURNAMENTS);
-  assert.equal(ismail.fullName, 'Ismail Yudi');
-  assert.equal(ismail.totalStats.games, 7);
-  assert.equal(ismail.totalStats.points, 3);
+  const isma = buildAthleteDetailProfile('Ismail Yudi', SEED_ATHLETES, SEED_TOURNAMENTS);
+  assert.equal(isma.fullName, 'Isma Yudi');
+  assert.equal(isma.totalStats.games, 7);
+  assert.equal(isma.totalStats.points, 3);
 });
 
 test('migratePortalData purges stale duplicated pairings from cached Firdaus Cup 2026 data', () => {
@@ -2291,6 +2292,156 @@ test('applyParticipantRenamesToPortalData propagates name edits across rounds, s
   assert.equal(surviving.id, suhandriId);
   assert.equal(surviving.ratings.rapid, 1992);
 });
+
+test('Henny Refelita Ginting, Paraden Pakpahan, Isma Yudi, and Fahrizal Tasrifin profiles and legacy migrations resolve accurately', () => {
+  // 1) Henny Refelita Ginting
+  const hennySeed = SEED_ATHLETES.find((a) => a.id === 'ath-pengurus-wasit3');
+  assert.equal(hennySeed?.fullName, 'Henny Refelita Ginting');
+  assert.equal(hennySeed?.arbiterTitle, 'WNP');
+  assert.equal(
+    hennySeed?.committeeRole,
+    'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam'
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('henny-refelita-ginting', SEED_ATHLETES),
+    'ath-pengurus-wasit3'
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('henny-ginting', SEED_ATHLETES),
+    'ath-pengurus-wasit3'
+  );
+
+  // 2) Paraden Pakpahan profile stays in Keanggotaan without Pertandingan & Wasit committee role
+  const paradenSeed = SEED_ATHLETES.find(
+    (a) => normalizeAthleteName(a.fullName) === 'paraden pakpahan'
+  );
+  assert.ok(paradenSeed);
+  assert.equal(paradenSeed.arbiterTitle, 'WNM');
+  assert.equal(paradenSeed.committeeRole, undefined);
+  assert.equal(resolveAthleteCommitteeRole('Paraden Pakpahan'), undefined);
+
+  // 3) Isma Yudi canonical name & committee role
+  const ismaSeed = SEED_ATHLETES.find((a) => a.id === 'ath-fc-046');
+  assert.equal(ismaSeed?.fullName, 'Isma Yudi');
+  assert.equal(
+    ismaSeed?.committeeRole,
+    'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam'
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('isma-yudi', SEED_ATHLETES),
+    'ath-fc-046'
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('ismail-yudi', SEED_ATHLETES),
+    'ath-fc-046'
+  );
+
+  // 4) Fahrizal Tasrifin unified profile & committee role
+  const fahrizalMatches = SEED_ATHLETES.filter((a) =>
+    /fahrizal/i.test(a.fullName)
+  );
+  assert.equal(fahrizalMatches.length, 1);
+  assert.equal(fahrizalMatches[0]?.fullName, 'Fahrizal Tasrifin');
+  assert.equal(
+    fahrizalMatches[0]?.committeeRole,
+    'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam'
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('fahrizal-tasrifin', SEED_ATHLETES),
+    fahrizalMatches[0]?.id
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('fahrizal', SEED_ATHLETES),
+    fahrizalMatches[0]?.id
+  );
+
+  // 5) Legacy cloud/local migration upgrades stale names and clears Paraden's removed role
+  const legacySnapshot: PortalData = {
+    ...SEED_PORTAL_DATA,
+    athletes: [
+      ...SEED_ATHLETES.map((a) => {
+        if (a.id === 'ath-pengurus-wasit3') return { ...a, fullName: 'Henny Ginting' };
+        if (a.id === 'ath-fc-046') return { ...a, fullName: 'Ismail Yudi' };
+        if (a.id === paradenSeed.id) {
+          return {
+            ...a,
+            committeeRole: 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
+          };
+        }
+        return a;
+      }),
+      {
+        id: 'ath-pengurus-humas',
+        fullName: 'Fahrizal',
+        title: 'Non-Gelar',
+        category: 'Senior Putra',
+        gender: 'Putra',
+        club: '-',
+        city: 'Kota Batam',
+        district: 'Batam Kota',
+        ratings: { standard: 0, rapid: 0, blitz: 0 },
+        bio: 'Legacy',
+        federationStatus: 'Pengurus',
+        committeeRole: 'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam',
+        tournamentHistory: [],
+      },
+    ],
+    tournaments: SEED_TOURNAMENTS.map((t) =>
+      t.id === 'trn-kejurkot-2026'
+        ? {
+            ...t,
+            standings: t.standings.map((s) =>
+              s.sNo === 46 ? { ...s, name: 'Ismail Yudi' } : s
+            ),
+            pairings: t.pairings.map((p) =>
+              p.round === 1 && p.board === 46
+                ? { ...p, whiteName: 'Ismail Yudi' }
+                : p
+            ),
+          }
+        : t
+    ),
+  };
+
+  const migrated = migratePortalData(legacySnapshot);
+  assert.equal(
+    migrated.athletes.find((a) => a.id === 'ath-pengurus-wasit3')?.fullName,
+    'Henny Refelita Ginting'
+  );
+  assert.equal(
+    migrated.athletes.find((a) => a.id === 'ath-fc-046')?.fullName,
+    'Isma Yudi'
+  );
+  assert.equal(
+    migrated.athletes.find((a) => a.id === paradenSeed.id)?.committeeRole,
+    undefined
+  );
+  assert.equal(
+    migrated.athletes.some((a) => a.id === 'ath-pengurus-humas'),
+    false
+  );
+  const migratedFahrizal = migrated.athletes.find(
+    (a) => a.fullName === 'Fahrizal Tasrifin'
+  );
+  assert.ok(migratedFahrizal);
+  assert.equal(migratedFahrizal.federationStatus, 'Atlet');
+  assert.equal(
+    migratedFahrizal.committeeRole,
+    'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam'
+  );
+  const migratedFirdaus = migrated.tournaments.find(
+    (t) => t.id === 'trn-kejurkot-2026'
+  )!;
+  assert.equal(
+    migratedFirdaus.standings.find((s) => s.sNo === 46)?.name,
+    'Isma Yudi'
+  );
+  assert.equal(
+    migratedFirdaus.pairings.find((p) => p.round === 1 && p.board === 46)?.whiteName,
+    'Isma Yudi'
+  );
+});
+
 
 
 

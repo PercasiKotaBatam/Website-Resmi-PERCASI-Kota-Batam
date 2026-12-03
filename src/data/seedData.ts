@@ -242,7 +242,7 @@ const BASE_SEED_ATHLETES: Athlete[] = [
   },
   {
     id: 'ath-pengurus-wasit3',
-    fullName: 'Henny Ginting',
+    fullName: 'Henny Refelita Ginting',
     title: 'Non-Gelar',
     arbiterTitle: 'WNP',
     category: 'Senior Putri',
@@ -254,21 +254,6 @@ const BASE_SEED_ATHLETES: Athlete[] = [
     bio: 'Wasit Nasional Pratama (WNP) sekaligus Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam Periode 2026-2030.',
     federationStatus: 'Pengurus',
     committeeRole: 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
-    tournamentHistory: [],
-  },
-  {
-    id: 'ath-pengurus-humas',
-    fullName: 'Fahrizal',
-    title: 'Non-Gelar',
-    category: 'Senior Putra',
-    gender: 'Putra',
-    club: '-',
-    city: 'Kota Batam',
-    district: 'Batam Kota',
-    ratings: { standard: 0, rapid: 0, blitz: 0 },
-    bio: 'Pengurus Pengkot PERCASI Kota Batam Periode 2026-2030 pada Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas.',
-    federationStatus: 'Pengurus',
-    committeeRole: 'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam',
     tournamentHistory: [],
   },
   {
@@ -379,7 +364,7 @@ export const FIRDAUS_CUP_ROUND_1_PAIRINGS: RoundPairing[] = [
   { round: 1, board: 43, whiteSeed: 89, whiteName: 'Yan Fitra', whitePoints: 0, result: '0 - 1', blackPoints: 0, blackName: 'Ikrar Maulana', blackSeed: 43 },
   { round: 1, board: 44, whiteSeed: 44, whiteName: 'Iriandi', whitePoints: 0, result: '0 - 1', blackPoints: 0, blackName: 'Yance Simamora', blackSeed: 90 },
   { round: 1, board: 45, whiteSeed: 91, whiteName: 'Zaimi', whitePoints: 0, result: '0 - 1', blackPoints: 0, blackName: 'Irwan Matdar Efendi', blackSeed: 45 },
-  { round: 1, board: 46, whiteSeed: 46, whiteName: 'Ismail Yudi', whitePoints: 0, result: '1 - 0', blackPoints: 0, blackName: 'Zulkifli Ritonga', blackSeed: 92 },
+  { round: 1, board: 46, whiteSeed: 46, whiteName: 'Isma Yudi', whitePoints: 0, result: '1 - 0', blackPoints: 0, blackName: 'Zulkifli Ritonga', blackSeed: 92 },
 ];
 
 export const FIRDAUS_CUP_ROUND_2_PAIRINGS: RoundPairing[] = [
@@ -601,7 +586,7 @@ export const FIRDAUS_CUP_ROUND_6_PAIRINGS: RoundPairing[] = [
   { round: 6, board: 20, whiteSeed: 39, whiteName: 'Felix Tantoso', whitePoints: 3, result: '0 - 1', blackPoints: 3, blackName: 'Niko Nixon Situmorang', blackSeed: 67 },
   { round: 6, board: 21, whiteSeed: 90, whiteName: 'Yance Simamora', whitePoints: 3, result: '0 - 1', blackPoints: 3, blackName: 'Franki S.', blackSeed: 40 },
   { round: 6, board: 22, whiteSeed: 87, whiteName: 'Wasington', whitePoints: 3, result: '1F - 0F', blackPoints: '2½', blackName: 'Ikrar Maulana', blackSeed: 43 },
-  { round: 6, board: 23, whiteSeed: 75, whiteName: 'Rizki Ritonga', whitePoints: '2½', result: '½ - ½', blackPoints: '2½', blackName: 'Ismail Yudi', blackSeed: 46 },
+  { round: 6, board: 23, whiteSeed: 75, whiteName: 'Rizki Ritonga', whitePoints: '2½', result: '½ - ½', blackPoints: '2½', blackName: 'Isma Yudi', blackSeed: 46 },
   { round: 6, board: 24, whiteSeed: 83, whiteName: 'Tarmidzi', whitePoints: '2½', result: '1 - 0', blackPoints: '2½', blackName: 'Jepriasyah', blackSeed: 51 },
   { round: 6, board: 25, whiteSeed: 55, whiteName: 'Kasman', whitePoints: '2½', result: '1F - 0F', blackPoints: '2½', blackName: 'Muhammad Zakir', blackSeed: 64 },
   { round: 6, board: 26, whiteSeed: 15, whiteName: 'Abdi Lisani Firdaus', whitePoints: 2, result: '1 - 0', blackPoints: 2, blackName: 'Prinzivo Nadzif Husni', blackSeed: 69 },
@@ -726,7 +711,7 @@ export const FIRDAUS_CUP_STANDINGS: StandingEntry[] = [
   { rank: 47, sNo: 61, title: 'Non-Gelar', name: 'Muhammad Fatih Alkautsar Hamonangan', club: '-', rating: '-', fed: 'INA', category: 'Junior', points: 3.5, pointsDisplay: '3½', de: 0, buchholz: 23.5, bhDisplay: '23,5', sb: '11,75', ps: 12, ratingChange: 0 },
   { rank: 48, sNo: 28, title: 'Non-Gelar', name: 'Budi Santoso', club: '-', rating: '-', fed: 'INA', category: 'Senior', points: 3.5, pointsDisplay: '3½', de: 0, buchholz: 22.5, bhDisplay: '22,5', sb: '10,25', ps: 14, ratingChange: 0 },
   { rank: 49, sNo: 92, title: 'Non-Gelar', name: 'Zulkifli Ritonga', club: '-', rating: '-', fed: 'INA', category: 'Senior', points: 3.5, pointsDisplay: '3½', de: 0, buchholz: 21.5, bhDisplay: '21,5', sb: '10,25', ps: '10,5', ratingChange: 0 },
-  { rank: 50, sNo: 46, title: 'Non-Gelar', name: 'Ismail Yudi', club: '-', rating: '-', fed: 'INA', category: 'Senior', points: 3, pointsDisplay: '3', de: 0, buchholz: 30, bhDisplay: '30', sb: 11, ps: 16, ratingChange: 0 },
+  { rank: 50, sNo: 46, title: 'Non-Gelar', name: 'Isma Yudi', club: '-', rating: '-', fed: 'INA', category: 'Senior', points: 3, pointsDisplay: '3', de: 0, buchholz: 30, bhDisplay: '30', sb: 11, ps: 16, ratingChange: 0 },
   { rank: 51, sNo: 26, title: 'Non-Gelar', name: 'Asmadi Z.', club: '-', rating: '-', fed: 'INA', category: 'Senior', points: 3, pointsDisplay: '3', de: 0, buchholz: 29, bhDisplay: '29', sb: '11,5', ps: 16, ratingChange: 0 },
   { rank: 52, sNo: 66, title: 'Non-Gelar', name: 'Nabil Achmad Attaya', club: '-', rating: '-', fed: 'INA', category: 'Junior', points: 3, pointsDisplay: '3', de: 0, buchholz: 29, bhDisplay: '29', sb: 8, ps: 15, ratingChange: 0 },
   { rank: 53, sNo: 50, title: 'Non-Gelar', name: 'Jayhan Taner', club: '-', rating: '-', fed: 'INA', category: 'Junior', points: 3, pointsDisplay: '3', de: 0, buchholz: 27.5, bhDisplay: '27,5', sb: 8, ps: 11, ratingChange: 0 },
@@ -772,7 +757,7 @@ export const FIRDAUS_CUP_STANDINGS: StandingEntry[] = [
 ];
 
 const SEED_NAME_ALIASES: Record<string, string> = {
-  'isma yudi': 'ismail yudi',
+  'ismail yudi': 'isma yudi',
   'bharata dharma surya': 'bharata surya dharma',
   'yan fitra': 'yan vitra',
   'dr. zamila asrul': 'zamila asrul',

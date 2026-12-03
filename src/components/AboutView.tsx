@@ -42,10 +42,18 @@ const EXECUTIVE_BOARD: { role: string; name: string; href?: string }[] = [
   { role: 'Wakil Bendahara', name: 'Dendra Sitohang' },
 ];
 
-const DIVISION_COORDINATORS = [
+type DivisionMember = string | { name: string; href: string };
+
+const DIVISION_COORDINATORS: { division: string; members: DivisionMember[] }[] = [
   {
     division: 'Hubungan Masyarakat',
-    members: ['Fahrizal', 'Juminto'],
+    members: [
+      {
+        name: 'Fahrizal Tasrifin',
+        href: 'https://percasikotabatam.github.io/Website-Resmi-PERCASI-Kota-Batam/#atlet/fahrizal-tasrifin',
+      },
+      'Juminto',
+    ],
   },
   {
     division: 'Komisi Disiplin',
@@ -57,11 +65,16 @@ const DIVISION_COORDINATORS = [
   },
   {
     division: 'Atlet Disabilitas',
-    members: ['Fahrizal'],
+    members: [
+      {
+        name: 'Fahrizal Tasrifin',
+        href: 'https://percasikotabatam.github.io/Website-Resmi-PERCASI-Kota-Batam/#atlet/fahrizal-tasrifin',
+      },
+    ],
   },
   {
     division: 'Kajian Pengembangan',
-    members: ['Abdi Lisani Firdaus', 'Slamet Sugiarto', 'Ismail Yudi'],
+    members: ['Abdi Lisani Firdaus', 'Slamet Sugiarto', 'Isma Yudi'],
   },
   {
     division: 'Kesehatan',
@@ -69,7 +82,7 @@ const DIVISION_COORDINATORS = [
   },
   {
     division: 'Pertandingan dan Wasit',
-    members: ['Aldriyanto Syarif, WNM, PNP', 'Paraden Pakpahan, WNM', 'Henny Ginting, WNP'],
+    members: ['Aldriyanto Syarif, WNM, PNP', 'Henny Refelita Ginting, WNP'],
   },
   {
     division: 'Sarana Perlengkapan',
@@ -217,10 +230,9 @@ export function AboutView({ athletes = [], onSelectAthlete }: AboutViewProps) {
                             href={item.href}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-slate-900 hover:text-[#0F2342] hover:underline sm:text-right"
+                            className="text-slate-900 hover:text-[#0F2342] hover:underline sm:text-right"
                           >
-                            <span>{item.name}</span>
-                            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                            {item.name}
                           </a>
                         ) : (
                           renderLinkedName(item.name, 'sm:text-right')
@@ -245,11 +257,27 @@ export function AboutView({ athletes = [], onSelectAthlete }: AboutViewProps) {
                         {item.division}
                       </p>
                       <ul className="mt-1.5 space-y-0.5 text-xs text-slate-700">
-                        {item.members.map((member) => (
-                          <li key={member} className="font-medium">
-                            {renderLinkedName(member)}
-                          </li>
-                        ))}
+                        {item.members.map((member) => {
+                          if (typeof member === 'string') {
+                            return (
+                              <li key={member} className="font-medium">
+                                {renderLinkedName(member)}
+                              </li>
+                            );
+                          }
+                          return (
+                            <li key={member.name} className="font-medium">
+                              <a
+                                href={member.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-left hover:text-[#0F2342] hover:underline"
+                              >
+                                {member.name}
+                              </a>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   ))}

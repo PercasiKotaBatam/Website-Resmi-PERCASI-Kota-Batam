@@ -2144,18 +2144,19 @@ export const OFFICIAL_COMMITTEE_ROLES_2026_2030: Record<string, string> = {
   'endi dariyusman': 'Bendahara PERCASI Kota Batam',
   'dendra sitohang': 'Wakil Bendahara PERCASI Kota Batam',
   fahrizal: 'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam',
+  'fahrizal tasrifin': 'Koordinator Bidang Hubungan Masyarakat & Atlet Disabilitas PERCASI Kota Batam',
   juminto: 'Koordinator Bidang Hubungan Masyarakat PERCASI Kota Batam',
   'pandapotan panjaitan': 'Koordinator Bidang Komisi Disiplin PERCASI Kota Batam',
   'junny purnama khoh': 'Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam',
   fachrizal: 'Koordinator Bidang Pembinaan dan Prestasi PERCASI Kota Batam',
   'abdi lisani firdaus': 'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam',
   'slamet sugiarto': 'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam',
-  'ismail yudi': 'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam',
+  'isma yudi': 'Koordinator Bidang Kajian Pengembangan PERCASI Kota Batam',
   atlantika: 'Koordinator Bidang Kesehatan PERCASI Kota Batam',
   'queen agave siregar': 'Koordinator Bidang Kesehatan PERCASI Kota Batam',
   'aldriyanto syarif': 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
-  'paraden pakpahan': 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
   'henny ginting': 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
+  'henny refelita ginting': 'Koordinator Bidang Pertandingan dan Wasit PERCASI Kota Batam',
   'rizky ritonga': 'Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam',
   'jon toni': 'Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam',
   'mae timbul': 'Koordinator Bidang Sarana Perlengkapan PERCASI Kota Batam',
@@ -2252,6 +2253,12 @@ const ATHLETE_SLUG_ALIASES: Record<string, string[]> = {
   'muhammad-baihaqi': ['muhammad-baihaqi', 'muh-baihaqi'],
   'yurika-f-angelia': ['yurika-f-angelia', 'yurika-fauzia-angelia'],
   'yurika-fauzia-angelia': ['yurika-fauzia-angelia', 'yurika-f-angelia'],
+  'henny-ginting': ['henny-ginting', 'henny-refelita-ginting'],
+  'henny-refelita-ginting': ['henny-refelita-ginting', 'henny-ginting'],
+  'ismail-yudi': ['ismail-yudi', 'isma-yudi'],
+  'isma-yudi': ['isma-yudi', 'ismail-yudi'],
+  fahrizal: ['fahrizal', 'fahrizal-tasrifin'],
+  'fahrizal-tasrifin': ['fahrizal-tasrifin', 'fahrizal'],
 };
 
 export function resolveAthleteIdentifierFromSlug(
@@ -2350,7 +2357,7 @@ export function parseRouteFromLocation(locationLike: {
 }
 
 const ATHLETE_NAME_ALIASES: Record<string, string> = {
-  'isma yudi': 'ismail yudi',
+  'ismail yudi': 'isma yudi',
   'bharata dharma surya': 'bharata surya dharma',
   'yan fitra': 'yan vitra',
   'dr. zamila asrul': 'zamila asrul',
@@ -2948,7 +2955,7 @@ export function buildAthleteDetailProfile(
         matchedInitial = initMatch;
         if (!registeredAthlete && initMatch.name) {
           const cleanInitName = stripTitleSuffix(initMatch.name);
-          if (cleanInitName.length > fallbackDisplayName.length || fallbackDisplayName === 'Isma Yudi') {
+          if (cleanInitName === 'Isma Yudi' || (cleanInitName.length > fallbackDisplayName.length && cleanInitName !== 'Ismail Yudi')) {
             fallbackDisplayName = cleanInitName;
           }
         }
@@ -2971,7 +2978,7 @@ export function buildAthleteDetailProfile(
       }
       if (!registeredAthlete && standing.name) {
         const cleanStandingName = stripTitleSuffix(standing.name);
-        if (cleanStandingName.length > fallbackDisplayName.length || fallbackDisplayName === 'Isma Yudi') {
+        if (cleanStandingName === 'Isma Yudi' || (cleanStandingName.length > fallbackDisplayName.length && cleanStandingName !== 'Ismail Yudi')) {
           fallbackDisplayName = cleanStandingName;
         }
         if (standing.title && standing.title !== 'Non-Gelar') {

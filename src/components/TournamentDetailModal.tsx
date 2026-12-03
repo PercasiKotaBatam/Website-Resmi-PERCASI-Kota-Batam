@@ -188,7 +188,7 @@ export function TournamentDetailModal({
   onEditTournament,
   onUpdateTournament,
 }: TournamentDetailModalProps) {
-  const [activeTab, setActiveTab] = useState<'standings' | 'initialRank' | 'pairings'>('standings');
+  const [activeTab, setActiveTab] = useState<'initialRank' | 'pairings' | 'standings'>('initialRank');
   const [selectedRound, setSelectedRound] = useState<number | 'all'>(1);
   const [editingInitialRank, setEditingInitialRank] = useState(false);
   const [draftInitialRows, setDraftInitialRows] = useState<EditableInitialRankRow[]>([]);
@@ -212,16 +212,18 @@ export function TournamentDetailModal({
   const [editingRoundNumber, setEditingRoundNumber] = useState<number | null>(null);
   const [draftRoundRows, setDraftRoundRows] = useState<EditableRoundPairingRow[]>([]);
   const [roundEditError, setRoundEditError] = useState('');
-  const [exportScope, setExportScope] = useState<TournamentExportScope>('standings');
+  const [exportScope, setExportScope] = useState<TournamentExportScope>('initialRank');
 
   useEffect(() => {
-    if (
-      tournament &&
-      tournament.standings.length === 0 &&
-      (tournament.initialRankings?.length ?? 0) > 0
-    ) {
+    const hasInitial =
+      (tournament?.initialRankings?.length ?? 0) > 0 ||
+      (tournament?.standings.length ?? 0) > 0;
+    if (tournament && hasInitial) {
       setActiveTab('initialRank');
       setExportScope('initialRank');
+    } else if (tournament && tournament.pairings.length > 0) {
+      setActiveTab('pairings');
+      setExportScope('round:all');
     } else {
       setActiveTab('standings');
       setExportScope('standings');
@@ -421,15 +423,12 @@ export function TournamentDetailModal({
                   }
                   className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#0F2342] focus:border-[#0F2342] focus:outline-none"
                 >
-                  <option value="standings">
-                    Hasil Turnamen / Klasemen Akhir ({tournament.standings.length})
-                  </option>
                   <option value="initialRank">
                     Peringkat Awal ({initialRankings.length})
                   </option>
                   {roundNumbers.length > 0 && (
                     <option value="round:all">
-                      Semua Babak ({roundNumbers.length} Babak)
+                      Pairing &amp; Hasil Babak ({roundNumbers.length} Babak)
                     </option>
                   )}
                   {roundNumbers.map((rnd) => (
@@ -437,8 +436,11 @@ export function TournamentDetailModal({
                       Pairing &amp; Hasil Babak {rnd}
                     </option>
                   ))}
+                  <option value="standings">
+                    Klasemen Akhir ({tournament.standings.length})
+                  </option>
                   <option value="full">
-                    Laporan Lengkap Turnamen (Klasemen + Babak)
+                    Laporan Lengkap Turnamen (Peringkat Awal + Babak + Klasemen)
                   </option>
                 </select>
               </div>
@@ -475,25 +477,12 @@ export function TournamentDetailModal({
             </div>
           </div>
 
-          {/* Subtabs: Klasemen Akhir, Peringkat Awal, Pairing & Hasil Babak */}
+          {/* Subtabs: Peringkat Awal, Pairing & Hasil Babak, Klasemen Akhir */}
           <div
             role="tablist"
             aria-label="Tampilan detail turnamen"
             className="inline-flex flex-wrap gap-1 rounded-md bg-slate-100 p-1"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'standings'}
-              onClick={() => setActiveTab('standings')}
-              className={`h-9 rounded px-4 text-xs font-bold ${
-                activeTab === 'standings'
-                  ? 'bg-[#0F2342] text-white'
-                  : 'text-slate-700 hover:text-[#0F2342]'
-              }`}
-            >
-              Klasemen Akhir ({tournament.standings.length})
-            </button>
             <button
               type="button"
               role="tab"
@@ -519,6 +508,19 @@ export function TournamentDetailModal({
               }`}
             >
               Pairing &amp; Hasil Babak ({tournament.pairings.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'standings'}
+              onClick={() => setActiveTab('standings')}
+              className={`h-9 rounded px-4 text-xs font-bold ${
+                activeTab === 'standings'
+                  ? 'bg-[#0F2342] text-white'
+                  : 'text-slate-700 hover:text-[#0F2342]'
+              }`}
+            >
+              Klasemen Akhir ({tournament.standings.length})
             </button>
           </div>
 
@@ -1423,8 +1425,8 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-20 px-2 py-2.5">
                                 FED
                               </th>
-                              <th scope="col" className="px-2 py-2.5">
-                                Club/City
+                              <th scope="col" className="px-2 py-2.5 text-center">
+                                City/Subdistrict
                               </th>
                               <th scope="col" className="w-12 px-2 py-2.5 text-center">
                                 Hapus
@@ -1532,16 +1534,16 @@ export function TournamentDetailModal({
                                     className="font-mono-tabular h-8 w-16 rounded border border-slate-300 px-1.5 text-center text-xs uppercase focus:border-[#0F2342] focus:outline-none"
                                   />
                                 </td>
-                                <td className="px-2 py-1.5">
+                                <td className="px-2 py-1.5 text-center">
                                   <input
                                     type="text"
-                                    aria-label={`Klub atau wilayah ${row.name || row.sNo}`}
+                                    aria-label={`City/Subdistrict ${row.name || row.sNo}`}
                                     value={row.clubCity}
                                     onChange={(e) =>
                                       handleUpdateDraftRow(row.rowKey, 'clubCity', e.target.value)
                                     }
-                                    placeholder="Klub / Kecamatan"
-                                    className="h-8 w-full min-w-[130px] rounded border border-slate-300 px-2 text-xs focus:border-[#0F2342] focus:outline-none"
+                                    placeholder="City / Subdistrict"
+                                    className="h-8 w-full min-w-[130px] rounded border border-slate-300 px-2 text-center text-xs focus:border-[#0F2342] focus:outline-none"
                                   />
                                 </td>
                                 <td className="px-2 py-1.5 text-center">
@@ -1651,8 +1653,8 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-16 px-3 py-2.5 text-center whitespace-nowrap">
                                 FED
                               </th>
-                              <th scope="col" className="px-3 py-2.5 whitespace-nowrap">
-                                Club/City
+                              <th scope="col" className="px-3 py-2.5 text-center whitespace-nowrap">
+                                City/Subdistrict
                               </th>
                             </tr>
                           </thead>
@@ -1696,7 +1698,7 @@ export function TournamentDetailModal({
                                 <td className="font-mono-tabular px-3 py-2 text-center text-slate-600">
                                   {row.fed ?? '-'}
                                 </td>
-                                <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                                <td className="px-3 py-2 text-center text-slate-700 whitespace-nowrap">
                                   {row.clubCity ?? row.club ?? '-'}
                                 </td>
                               </tr>
@@ -1727,8 +1729,8 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-16 px-3 py-2.5 text-center whitespace-nowrap">
                                 FED
                               </th>
-                              <th scope="col" className="px-3 py-2.5 whitespace-nowrap">
-                                Club/City
+                              <th scope="col" className="px-3 py-2.5 text-center whitespace-nowrap">
+                                City/Subdistrict
                               </th>
                             </tr>
                           </thead>
@@ -1769,7 +1771,7 @@ export function TournamentDetailModal({
                                 <td className="font-mono-tabular px-3 py-2 text-center text-slate-600">
                                   {row.fed ?? '-'}
                                 </td>
-                                <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                                <td className="px-3 py-2 text-center text-slate-700 whitespace-nowrap">
                                   {row.clubCity ?? row.club ?? '-'}
                                 </td>
                               </tr>

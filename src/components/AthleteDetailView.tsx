@@ -912,44 +912,33 @@ export function AthleteDetailView({
                 </div>
               )}
 
-              <div
-                role="group"
-                aria-label="Filter babak pertandingan"
-                className="flex flex-wrap items-center gap-1.5"
-              >
-                <span className="mr-1 text-xs font-bold text-[#0F2342]">
-                  Babak:
-                </span>
-                <button
-                  type="button"
-                  aria-pressed={effectiveRoundFilter === 'all'}
-                  onClick={() => setRoundFilter('all')}
-                  className={`h-8 rounded border px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
-                    effectiveRoundFilter === 'all'
-                      ? 'border-[#0F2342] bg-[#0F2342] text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F2342] hover:text-[#0F2342]'
-                  }`}
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="match-round-filter"
+                  className="text-xs font-bold text-[#0F2342] whitespace-nowrap"
                 >
-                  Semua Babak
-                </button>
-                {matchFilterOptions.rounds.map((rnd) => {
-                  const isActiveRound = effectiveRoundFilter === rnd;
-                  return (
-                    <button
-                      key={rnd}
-                      type="button"
-                      aria-pressed={isActiveRound}
-                      onClick={() => setRoundFilter(rnd)}
-                      className={`font-mono-tabular h-8 rounded border px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
-                        isActiveRound
-                          ? 'border-[#0F2342] bg-[#0F2342] text-white'
-                          : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F2342] hover:text-[#0F2342]'
-                      }`}
-                    >
+                  Babak:
+                </label>
+                <select
+                  id="match-round-filter"
+                  data-testid="match-round-filter-select"
+                  aria-label="Filter babak pertandingan"
+                  value={effectiveRoundFilter === 'all' ? 'all' : String(effectiveRoundFilter)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setRoundFilter(val === 'all' ? 'all' : Number.parseInt(val, 10));
+                  }}
+                  className="font-mono-tabular h-8 rounded border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:border-[#0F2342] focus:outline-none"
+                >
+                  <option value="all">
+                    Semua Babak ({matchFilterOptions.rounds.length})
+                  </option>
+                  {matchFilterOptions.rounds.map((rnd) => (
+                    <option key={rnd} value={String(rnd)}>
                       Babak {rnd}
-                    </button>
-                  );
-                })}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 

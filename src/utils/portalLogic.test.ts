@@ -39,6 +39,7 @@ import {
   mergePairingAndResultSheets,
   mergeRoundPairings,
   normalizeAthleteName,
+  normalizePairingResult,
   parseInitialRankingsCsv,
   parseInitialRankingsExcelBuffer,
   parsePairingsCsv,
@@ -84,7 +85,7 @@ import {
   generateTournamentExcelBytes,
   generateTournamentPdfBytes,
 } from './tournamentExport';
-import type { Athlete, PortalData } from '../types/chess';
+import type { Athlete, PortalData, Tournament } from '../types/chess';
 
 const SAMPLE_ATHLETES: Athlete[] = [
   {
@@ -2159,9 +2160,9 @@ test('Tournament export generators produce valid .xlsx, .doc, and .pdf files for
 
   const fullXlsx = generateTournamentExcelBytes(firdaus, 'full', SEED_ATHLETES);
   const wbFull = XLSX.read(fullXlsx, { type: 'array' });
-  assert.equal(wbFull.SheetNames[0], 'Klasemen Akhir');
+  assert.equal(wbFull.SheetNames[0], 'Peringkat Awal');
   assert.ok(wbFull.SheetNames.includes('Babak 1'));
-  assert.ok(wbFull.SheetNames.includes('Peringkat Awal'));
+  assert.equal(wbFull.SheetNames[wbFull.SheetNames.length - 1], 'Klasemen Akhir');
 
   // Word HTML (.doc)
   const standingsDoc = generateTournamentDocHtml(firdaus, 'standings', SEED_ATHLETES);
@@ -2539,6 +2540,141 @@ test('buildAthleteDetailProfile attaches opponentFinalResult and round/tournamen
   ]);
   assert.equal(byedAthlete.matches.length, 1);
   assert.equal(byedAthlete.matches[0]?.opponentFinalResult, undefined);
+});
+
+test('Unicode en-dash/em-dash pairing results sum existing & newly uploaded tournament games for matching DB athletes', () => {
+  // 1) Result strings with Unicode en-dash ("1 – 0", "0 – 1", "½ – ½", "1F – 0F", "0F – 1F")
+  assert.deepEqual(evaluatePairingOutcome('1 – 0', 'Putih'), { outcome: 'Menang', isForfeit: false });
+  assert.deepEqual(evaluatePairingOutcome('0 – 1', 'Hitam'), { outcome: 'Menang', isForfeit: false });
+  assert.deepEqual(evaluatePairingOutcome('½ – ½', 'Putih'), { outcome: 'Remis', isForfeit: false });
+  assert.deepEqual(evaluatePairingOutcome('1F – 0F', 'Putih'), { outcome: 'Menang', isForfeit: true });
+  assert.deepEqual(evaluatePairingOutcome('0F – 1F', 'Hitam'), { outcome: 'Menang', isForfeit: true });
+  assert.deepEqual(evaluatePairingOutcome('1:0', 'Putih'), { outcome: 'Menang', isForfeit: false });
+  assert.equal(normalizePairingResult('0 – 1'), '0 - 1');
+  assert.equal(normalizePairingResult('½ – ½'), '½ - ½');
+
+  // 2) Simulate already-uploaded tournament like Junior Chess Tournament - Kategori SMP
+  // containing existing DB athlete Adriel Bagasatya Pradana (who played Firdaus Cup 2026 + Darwin Cup 2026)
+  // AND William Tristan Christian (with Round 1 vs Bye "1 – 0")
+  const adrielBefore = buildAthleteDetailProfile(
+    'Adriel Bagasatya Pradana',
+    SEED_ATHLETES,
+    SEED_TOURNAMENTS
+  );
+  const smpTournament: Tournament = {
+    id: 'trn-smp-test',
+    name: 'Junior Chess Tournament - Kategori SMP',
+    status: 'Selesai',
+    startDate: '29 Nov 2026',
+    endDate: '29 Nov 2026',
+    venue: 'Batam Center',
+    timeControlCategory: 'Catur Cepat',
+    timeControlDetail: '15 menit',
+    rounds: 2,
+    chiefArbiter: 'Wasit Utama',
+    organizer: 'PERCASI Kota Batam',
+    participantsCount: 4,
+    description: '',
+    initialRankings: [
+      { sNo: 1, name: 'Adriel Bagasatya Pradana', gender: 'Putra', rating: '-', fed: 'INA', clubCity: 'Batam Kota' },
+      { sNo: 2, name: 'William Tristan Christian', gender: 'Putra', rating: '-', fed: 'INA', clubCity: 'Batam Kota' },
+      { sNo: 3, name: 'Rafa Cendekia Haribawa', gender: 'Putra', rating: '-', fed: 'INA', clubCity: 'Batam Kota' },
+    ],
+    standings: [
+      { rank: 1, sNo: 2, title: 'Non-Gelar', name: 'William Tristan Christian', rating: 0, fed: 'INA', club: '-', points: 2, pointsDisplay: '2', buchholz: 1, bhDisplay: '1', ratingChange: 0 },
+      { rank: 2, sNo: 1, title: 'Non-Gelar', name: 'Adriel Bagasatya Pradana', rating: 0, fed: 'INA', club: '-', points: 1, pointsDisplay: '1', buchholz: 2, bhDisplay: '2', ratingChange: 0 },
+      { rank: 3, sNo: 3, title: 'Non-Gelar', name: 'Rafa Cendekia Haribawa', rating: 0, fed: 'INA', club: '-', points: 0, pointsDisplay: '0', buchholz: 2, bhDisplay: '2', ratingChange: 0 },
+    ],
+    pairings: [
+      { round: 1, board: 1, whiteSeed: 1, whiteName: 'Adriel Bagasatya Pradana', result: '1 – 0', blackSeed: 3, blackName: 'Rafa Cendekia Haribawa' },
+      { round: 1, board: 2, whiteSeed: 2, whiteName: 'William Tristan Christian', result: '1 – 0', blackName: 'Bye' },
+      { round: 2, board: 1, whiteSeed: 2, whiteName: 'William Tristan Christian', result: '1 – 0', blackSeed: 1, blackName: 'Adriel Bagasatya Pradana' },
+    ],
+  };
+
+  const withSmp = [smpTournament, ...SEED_TOURNAMENTS];
+  const adrielAfter = buildAthleteDetailProfile('Adriel Bagasatya Pradana', SEED_ATHLETES, withSmp);
+  assert.equal(adrielAfter.totalStats.games, adrielBefore.totalStats.games + 2);
+  assert.equal(
+    adrielAfter.matches.filter((m) => m.tournamentId === 'trn-smp-test').length,
+    2,
+    'Riwayat Pertandingan per Babak must include newly uploaded tournament matches'
+  );
+
+  // William Tristan Christian had 1 Bye (WO) and 1 played match in SMP
+  const williamBefore = buildAthleteDetailProfile('William Tristan Christian', SEED_ATHLETES, SEED_TOURNAMENTS);
+  const williamAfter = buildAthleteDetailProfile('William Tristan Christian', SEED_ATHLETES, withSmp);
+  assert.equal(williamAfter.totalStats.games, williamBefore.totalStats.games + 1);
+  assert.equal(williamAfter.walkoverStats.wins, williamBefore.walkoverStats.wins + 1);
+  assert.equal(
+    williamAfter.matches.filter((m) => m.tournamentId === 'trn-smp-test').length,
+    2
+  );
+
+  // 3) 3-sheet Excel upload with en-dash results & City/Subdistrict initial rankings parses and syncs without duplicating existing athletes
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['Babak', 'Meja', 'S.No. Putih', 'Putih', 'Poin Putih', 'Hasil', 'Poin Hitam', 'Hitam', 'S.No. Hitam'],
+      [1, 1, 1, 'Adriel Bagasatya Pradana', '0', '*', '0', 'Rafa Cendekia Haribawa', 2],
+    ]),
+    'Pairing Babak'
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['Babak', 'Meja', 'S.No. Putih', 'Putih', 'Poin Putih', 'Hasil', 'Poin Hitam', 'Hitam', 'S.No. Hitam'],
+      [1, 1, 1, 'Adriel Bagasatya Pradana', '1', '1 – 0', '0', 'Rafa Cendekia Haribawa', 2],
+    ]),
+    'Hasil Babak'
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['Rank', 'S. No.', 'Name', 'Rating', 'FED', 'Club', 'Pts.', 'Res', 'BH', 'SB', 'PS', 'Rating +/-'],
+      [1, 1, 'Adriel Bagasatya Pradana', 0, 'INA', '-', '1', 0, 0, '0', '1', 0],
+      [2, 2, 'Rafa Cendekia Haribawa', 0, 'INA', '-', '0', 0, 1, '0', '0', 0],
+    ]),
+    'Klasemen Akhir'
+  );
+  const uploadBytes = new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer);
+  const parsedUpload = parseThreeSheetTournamentExcelBuffer(uploadBytes);
+  assert.equal(parsedUpload.errors.length, 0);
+  assert.equal(parsedUpload.pairings[0]?.result, '1 - 0');
+
+  const uploadedTrn: Tournament = {
+    ...smpTournament,
+    id: 'trn-upload-new',
+    name: 'Turnamen Upload Baru',
+    standings: parsedUpload.standings,
+    pairings: parsedUpload.pairings,
+  };
+  const synced = syncAthletesFromTournaments(SEED_ATHLETES, [uploadedTrn]);
+  assert.equal(synced.length, SEED_ATHLETES.length);
+  const adrielUploaded = buildAthleteDetailProfile('Adriel Bagasatya Pradana', synced, [uploadedTrn, ...SEED_TOURNAMENTS]);
+  assert.equal(adrielUploaded.totalStats.games, adrielBefore.totalStats.games + 1);
+  assert.ok(adrielUploaded.matches.some((m) => m.tournamentId === 'trn-upload-new'));
+
+  // 4) City/Subdistrict column in Peringkat Awal Excel parses cleanly
+  const initRes = parseInitialRankingsExcelBuffer(
+    new Uint8Array(
+      XLSX.write(
+        {
+          SheetNames: ['Peringkat Awal'],
+          Sheets: {
+            'Peringkat Awal': XLSX.utils.aoa_to_sheet([
+              ['S. No.', 'Name', 'Gender', 'Rating', 'FED', 'City/Subdistrict'],
+              [1, 'Adriel Bagasatya Pradana', 'Putra', 1800, 'INA', 'Batam Kota'],
+            ]),
+          },
+        },
+        { bookType: 'xlsx', type: 'array' }
+      ) as ArrayBuffer
+    )
+  );
+  assert.equal(initRes.errors.length, 0);
+  assert.equal(initRes.entries[0]?.clubCity, 'Batam Kota');
 });
 
 

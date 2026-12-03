@@ -20,6 +20,7 @@ import {
   CITY_OPTIONS,
   inferAthleteCity,
   normalizeAthleteName,
+  normalizePairingResult,
   pickAuthoritativePortalData,
   resolvePlayerMasterTitle,
   resolvePublicAssetUrl,
@@ -288,7 +289,10 @@ export function migratePortalData(data: PortalData): PortalData {
               }
             : {}),
           standings: safeStandings,
-          pairings: safePairings,
+          pairings: safePairings.map((pairing) => ({
+            ...pairing,
+            result: normalizePairingResult(pairing.result),
+          })),
         };
       }
       const isLegacyNameOrTc =

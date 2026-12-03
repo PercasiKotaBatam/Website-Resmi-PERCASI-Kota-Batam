@@ -880,24 +880,37 @@ export interface PairingsParseResult {
   errors: string[];
 }
 
-function normalizePairingResult(raw: unknown): string {
-  const trimmed = String(raw ?? '').trim();
+export function normalizePairingResult(raw: unknown): string {
+  const trimmed = String(raw ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .trim();
   if (!trimmed || trimmed === '*') return '*';
-  const compact = trimmed.replace(/\s+/g, '').toUpperCase();
-  if (compact === '1-0') return '1 - 0';
-  if (compact === '0-1') return '0 - 1';
+  const normalizedDash = trimmed.replace(/[\u2010-\u2015\u2212]/g, '-');
+  const compact = normalizedDash.replace(/\s+/g, '').toUpperCase();
+  if (compact === '1-0' || compact === '1:0') return '1 - 0';
+  if (compact === '0-1' || compact === '0:1') return '0 - 1';
   if (
     compact === '½-½' ||
+    compact === '½:½' ||
     compact === '1/2-1/2' ||
+    compact === '1/2:1/2' ||
     compact === '0.5-0.5' ||
-    compact === '0,5-0,5'
+    compact === '0,5-0,5' ||
+    compact === '0.5:0.5' ||
+    compact === '0,5:0,5'
   ) {
     return '½ - ½';
   }
-  if (compact === '1F-0F') return '1F - 0F';
-  if (compact === '0F-1F') return '0F - 1F';
-  if (compact === '0F-0F') return '0F - 0F';
-  return trimmed;
+  if (compact === '1F-0F' || compact === '1F:0F') return '1F - 0F';
+  if (compact === '0F-1F' || compact === '0F:1F') return '0F - 1F';
+  if (compact === '0F-0F' || compact === '0F:0F') return '0F - 0F';
+  if (compact === '1F-0' || compact === '1-0F') return compact.replace('-', ' - ');
+  if (compact === '0F-1' || compact === '0-1F') return compact.replace('-', ' - ');
+  if (compact === '0F-0' || compact === '0-0F') return compact.replace('-', ' - ');
+  if (compact === '+--') return '+ - -';
+  if (compact === '--+') return '- - +';
+  return normalizedDash;
 }
 
 function parseOptionalInt(raw: unknown): number | undefined {
@@ -1716,6 +1729,8 @@ export function parseInitialRankingsMatrix(
         'gender',
         'fed',
         'clubcity',
+        'citysubdistrict',
+        'subdistrict',
         'club',
         'klub',
         'gelar',
@@ -1779,8 +1794,8 @@ export function parseInitialRankingsMatrix(
   );
   const fedIdx = findExactOrPartialIdx(['fed', 'federasi', 'negara'], ['fed'], -1);
   const clubIdx = findExactOrPartialIdx(
-    ['clubcity', 'klubkota', 'club', 'klub', 'city', 'kota', 'kecamatan', 'asal'],
-    ['clubcity', 'club', 'klub', 'city', 'kota', 'kecamatan'],
+    ['citysubdistrict', 'subdistrict', 'clubcity', 'kotakecamatan', 'klubkota', 'club', 'klub', 'city', 'kota', 'kecamatan', 'asal'],
+    ['citysubdistrict', 'subdistrict', 'clubcity', 'club', 'klub', 'city', 'kota', 'kecamatan'],
     hasHeaderRow ? -1 : 5
   );
   const categoryIdx = findExactOrPartialIdx(
@@ -1963,14 +1978,14 @@ export function generateSampleInitialRankingsExcelBytes(
 ): Uint8Array {
   const aoa = useDualRating
     ? [
-        ['S. No.', 'Gelar', 'Name', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'Club/City'],
+        ['S. No.', 'Gelar', 'Name', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'City/Subdistrict'],
         [1, 'NM', 'Godfrid Harry Mollyson Siregar', 'Putra', 2243, '-', 'INA', 'Sagulung'],
         [2, 'MP', 'Suhandri', 'Putra', 1992, '-', 'INA', 'KOCAK'],
         [3, '', 'Jonathan Charmian Vivaldy', 'Putra', 1896, 1875, 'INA', 'Semanggi'],
         [4, '', 'Wahyu Rizky Pratama', 'Putra', '-', '-', 'INA', 'Bengkong'],
       ]
     : [
-        ['S. No.', 'Gelar', 'Name', 'Gender', 'Rating', 'FED', 'Club/City'],
+        ['S. No.', 'Gelar', 'Name', 'Gender', 'Rating', 'FED', 'City/Subdistrict'],
         [1, 'NM', 'Godfrid Harry Mollyson Siregar', 'Putra', 2243, 'INA', 'Sagulung'],
         [2, 'MP', 'Suhandri', 'Putra', 1992, 'INA', 'KOCAK'],
         [3, '', 'Jonathan Charmian Vivaldy', 'Putra', 1896, 'INA', 'Semanggi'],
@@ -2387,25 +2402,29 @@ export const MASTER_PLAYER_TITLE_CODES = new Set([
   'ACM',
 ]);
 
-export function normalizeAthleteName(name: string): string {
-  const withoutTitle = name
-    .trim()
-    .replace(
-      /,\s*(GM|IM|FM|WFM|WIM|WGM|NM|MP|PM|WNM|WN|PNP|FA|AGM|AIM|AFM|ACM)$/i,
-      ''
-    )
+const TRAILING_TITLE_PATTERN =
+  /(?:,\s*(GM|IM|FM|CM|WFM|WIM|WGM|WCM|NM|MP|PM|WNM|WN|WNP|PNP|PNM|PN|IA|FA|NA|FI|FT|FST|NI|DI|AGM|AIM|AFM|ACM)\.?\s*)+$/i;
+
+function sanitizeRawPlayerName(name: string): string {
+  return String(name ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
     .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeAthleteName(name: string): string {
+  const withoutTitle = sanitizeRawPlayerName(name)
+    .replace(TRAILING_TITLE_PATTERN, '')
+    .replace(/\s+/g, ' ')
+    .trim()
     .toLowerCase();
   return ATHLETE_NAME_ALIASES[withoutTitle] ?? withoutTitle;
 }
 
 export function stripTitleSuffix(name: string): string {
-  return name
-    .trim()
-    .replace(
-      /,\s*(GM|IM|FM|WFM|WIM|WGM|NM|MP|PM|WNM|WN|PNP|FA|AGM|AIM|AFM|ACM)$/i,
-      ''
-    )
+  return sanitizeRawPlayerName(name)
+    .replace(TRAILING_TITLE_PATTERN, '')
     .trim();
 }
 
@@ -2681,6 +2700,16 @@ export function syncAthletesFromTournaments(
   const seenKeys = new Set<string>(
     athletes.map((a) => normalizeAthleteName(a.fullName)).filter(Boolean)
   );
+  const seenSlugs = new Set<string>(
+    athletes
+      .map((a) => createAthleteSlug(a.fullName))
+      .filter((s) => Boolean(s) && s !== 'atlet')
+  );
+  const excludedSlugs = new Set<string>(
+    Array.from(excludedNames ?? [])
+      .map((n) => createAthleteSlug(n))
+      .filter((s) => Boolean(s) && s !== 'atlet')
+  );
   const usedIds = new Set<string>(athletes.map((a) => a.id));
   const additions: Athlete[] = [];
 
@@ -2721,10 +2750,12 @@ export function syncAthletesFromTournaments(
     }) => {
       const cleanDisplayName = stripTitleSuffix(params.rawName);
       const key = normalizeAthleteName(cleanDisplayName);
+      const slug = createAthleteSlug(cleanDisplayName);
       if (!key || key === 'bye') return;
-      if (excludedNames?.has(key)) return;
-      if (seenKeys.has(key)) return;
+      if (excludedNames?.has(key) || (slug && excludedSlugs.has(slug))) return;
+      if (seenKeys.has(key) || (slug && slug !== 'atlet' && seenSlugs.has(slug))) return;
       seenKeys.add(key);
+      if (slug && slug !== 'atlet') seenSlugs.add(slug);
 
       const { city, district, club } = mapClubCityToAthleteLocation(
         params.clubCityRaw
@@ -2810,7 +2841,12 @@ export function evaluatePairingOutcome(
   result: string,
   color: 'Putih' | 'Hitam'
 ): { outcome: MatchOutcome; isForfeit: boolean } {
-  const normalized = result.replace(/\s+/g, '').toUpperCase();
+  const normalized = String(result ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/:/g, '-')
+    .replace(/\s+/g, '')
+    .toUpperCase();
   if (!normalized || normalized === '*') {
     return { outcome: 'Berlangsung', isForfeit: false };
   }
@@ -2860,7 +2896,9 @@ export function evaluatePairingOutcome(
     normalized === '½-½' ||
     normalized === '1/2-1/2' ||
     normalized === '0.5-0.5' ||
-    normalized === '0,5-0,5'
+    normalized === '0,5-0,5' ||
+    normalized === '½' ||
+    normalized === '1/2'
   ) {
     return { outcome: 'Remis', isForfeit };
   }
@@ -2954,31 +2992,38 @@ export function buildAthleteDetailProfile(
   let blackWoLosses = 0;
   let ongoingGames = 0;
 
+  const targetSlug = createAthleteSlug(registeredAthlete?.fullName ?? targetKey);
+  const matchesTargetPlayer = (candidateName?: string): boolean => {
+    if (!candidateName) return false;
+    if (normalizeAthleteName(candidateName) === targetKey) return true;
+    if (targetSlug && targetSlug !== 'atlet') {
+      return createAthleteSlug(candidateName) === targetSlug;
+    }
+    return false;
+  };
+
   tournaments.forEach((tournament) => {
-    if (!matchedInitial && Array.isArray(tournament.initialRankings)) {
-      const initMatch = tournament.initialRankings.find(
-        (ir) => normalizeAthleteName(ir.name) === targetKey
-      );
-      if (initMatch) {
-        matchedInitial = initMatch;
-        if (!registeredAthlete && initMatch.name) {
-          const cleanInitName = stripTitleSuffix(initMatch.name);
-          if (cleanInitName === 'Isma Yudi' || (cleanInitName.length > fallbackDisplayName.length && cleanInitName !== 'Ismail Yudi')) {
-            fallbackDisplayName = cleanInitName;
-          }
+    const tournamentInitMatch = Array.isArray(tournament.initialRankings)
+      ? tournament.initialRankings.find((ir) => matchesTargetPlayer(ir.name))
+      : undefined;
+
+    if (!matchedInitial && tournamentInitMatch) {
+      matchedInitial = tournamentInitMatch;
+      if (!registeredAthlete && tournamentInitMatch.name) {
+        const cleanInitName = stripTitleSuffix(tournamentInitMatch.name);
+        if (cleanInitName === 'Isma Yudi' || (cleanInitName.length > fallbackDisplayName.length && cleanInitName !== 'Ismail Yudi')) {
+          fallbackDisplayName = cleanInitName;
         }
-        if (fallbackTitle === 'Non-Gelar') {
-          const fromInitTitle = normalizeMasterTitleCode(
-            initMatch.title ?? extractTitleSuffix(initMatch.name)
-          );
-          if (fromInitTitle) fallbackTitle = fromInitTitle;
-        }
+      }
+      if (fallbackTitle === 'Non-Gelar') {
+        const fromInitTitle = normalizeMasterTitleCode(
+          tournamentInitMatch.title ?? extractTitleSuffix(tournamentInitMatch.name)
+        );
+        if (fromInitTitle) fallbackTitle = fromInitTitle;
       }
     }
 
-    const standing = tournament.standings.find(
-      (s) => normalizeAthleteName(s.name) === targetKey
-    );
+    const standing = tournament.standings.find((s) => matchesTargetPlayer(s.name));
 
     if (standing) {
       if (!matchedStanding) {
@@ -3012,6 +3057,7 @@ export function buildAthleteDetailProfile(
     }
 
     const standingByName = new Map<string, StandingEntry>();
+    const standingBySlug = new Map<string, StandingEntry>();
     const standingBySeed = new Map<number, StandingEntry>();
     const totalParticipants = tournament.standings.length || tournament.participantsCount;
     tournament.standings.forEach((s) => {
@@ -3019,12 +3065,16 @@ export function buildAthleteDetailProfile(
       if (sKey && !standingByName.has(sKey)) {
         standingByName.set(sKey, s);
       }
+      const sSlug = createAthleteSlug(s.name);
+      if (sSlug && sSlug !== 'atlet' && !standingBySlug.has(sSlug)) {
+        standingBySlug.set(sSlug, s);
+      }
       if (typeof s.sNo === 'number' && !standingBySeed.has(s.sNo)) {
         standingBySeed.set(s.sNo, s);
       }
     });
 
-    const tournamentSeed = standing?.sNo;
+    const tournamentSeed = standing?.sNo ?? tournamentInitMatch?.sNo;
     const sortedPairings = [...tournament.pairings].sort((a, b) =>
       a.round !== b.round ? a.round - b.round : a.board - b.board
     );
@@ -3032,10 +3082,10 @@ export function buildAthleteDetailProfile(
 
     sortedPairings.forEach((pairing) => {
       const matchesWhite =
-        normalizeAthleteName(pairing.whiteName) === targetKey ||
+        matchesTargetPlayer(pairing.whiteName) ||
         (tournamentSeed !== undefined && pairing.whiteSeed === tournamentSeed);
       const matchesBlack =
-        normalizeAthleteName(pairing.blackName) === targetKey ||
+        matchesTargetPlayer(pairing.blackName) ||
         (tournamentSeed !== undefined && pairing.blackSeed === tournamentSeed);
 
       if (!matchesWhite && !matchesBlack) return;
@@ -3043,12 +3093,16 @@ export function buildAthleteDetailProfile(
       seenRoundsInTournament.add(pairing.round);
 
       const color: 'Putih' | 'Hitam' = matchesWhite ? 'Putih' : 'Hitam';
-      const { outcome, isForfeit } = evaluatePairingOutcome(pairing.result, color);
+      const { outcome, isForfeit: parsedIsForfeit } = evaluatePairingOutcome(pairing.result, color);
 
       if (outcome === 'Berlangsung') {
         ongoingGames += 1;
         return;
       }
+
+      const opponentName = matchesWhite ? pairing.blackName : pairing.whiteName;
+      const isByeOpponent = normalizeAthleteName(opponentName) === 'bye';
+      const isForfeit = parsedIsForfeit || isByeOpponent;
 
       if (isForfeit) {
         if (color === 'Putih') {
@@ -3068,10 +3122,13 @@ export function buildAthleteDetailProfile(
         else blackLosses += 1;
       }
 
-      const opponentName = matchesWhite ? pairing.blackName : pairing.whiteName;
       const opponentSeed = matchesWhite ? pairing.blackSeed : pairing.whiteSeed;
+      const opponentSlug = createAthleteSlug(opponentName);
       const opponentStanding =
         standingByName.get(normalizeAthleteName(opponentName)) ??
+        (opponentSlug && opponentSlug !== 'atlet'
+          ? standingBySlug.get(opponentSlug)
+          : undefined) ??
         (opponentSeed !== undefined ? standingBySeed.get(opponentSeed) : undefined);
 
       matches.push({

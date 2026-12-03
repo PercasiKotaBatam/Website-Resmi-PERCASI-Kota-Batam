@@ -172,7 +172,7 @@ export function buildInitialRankExportSection(
       id: 'initialRank',
       sheetName: 'Peringkat Awal',
       heading: `Peringkat Awal (${initialRankings.length} Peserta)`,
-      headers: ['No.', 'Nama', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'Klub / Kota'],
+      headers: ['No.', 'Nama', 'Gender', 'N. Rtg', 'I. Rtg', 'FED', 'City/Subdistrict'],
       rows: initialRankings.map((row) => [
         row.sNo,
         formatPlayerLabel(row.name, athletes, row.title),
@@ -190,7 +190,7 @@ export function buildInitialRankExportSection(
       id: 'initialRank',
       sheetName: 'Peringkat Awal',
       heading: `Peringkat Awal (${initialRankings.length} Peserta)`,
-      headers: ['No.', 'Nama', 'Gender', 'Rating', 'FED', 'Klub / Kota'],
+      headers: ['No.', 'Nama', 'Gender', 'Rating', 'FED', 'City/Subdistrict'],
       rows: initialRankings.map((row) => [
         row.sNo,
         formatPlayerLabel(row.name, athletes, row.title),
@@ -321,15 +321,13 @@ export function buildTournamentExportDataset(
     subtitle = 'Pairing & Hasil Pertandingan Semua Babak';
     sections = buildRoundExportSections(tournament, 'all', athletes);
   } else if (scope === 'full') {
-    subtitle = 'Dokumen Lengkap Turnamen (Klasemen Akhir & Semua Babak)';
-    sections = [
-      buildStandingsExportSection(tournament, athletes),
-      ...buildRoundExportSections(tournament, 'all', athletes),
-    ];
+    subtitle = 'Dokumen Lengkap Turnamen (Peringkat Awal, Babak & Klasemen Akhir)';
     const initialSection = buildInitialRankExportSection(tournament, athletes);
-    if (initialSection.rows.length > 0) {
-      sections.push(initialSection);
-    }
+    sections = [
+      ...(initialSection.rows.length > 0 ? [initialSection] : []),
+      ...buildRoundExportSections(tournament, 'all', athletes),
+      buildStandingsExportSection(tournament, athletes),
+    ];
   } else if (scope.startsWith('round:')) {
     const roundNumber = Number.parseInt(scope.slice('round:'.length), 10);
     subtitle = `Pairing & Hasil Babak ${Number.isFinite(roundNumber) ? roundNumber : 1}`;

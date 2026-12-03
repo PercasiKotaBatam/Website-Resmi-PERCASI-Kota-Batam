@@ -861,7 +861,8 @@ export default function App() {
       ...portalDataRef.current,
       athletes: syncAthletesFromTournaments(
         portalDataRef.current.athletes,
-        nextTournaments
+        nextTournaments,
+        getDeletedNameSet(portalDataRef.current)
       ),
       tournaments: nextTournaments,
     };

@@ -16,10 +16,13 @@ import type { Athlete } from '../types/chess';
 import {
   buildAthleteDetailProfile,
   buildAthleteShareUrl,
+  filterAthleteMatchRecords,
   formatAthleteBirthDisplay,
   formatAthleteLocation,
   formatRatingDelta,
+  getAthleteMatchFilterOptions,
   getPlayerDisplayParts,
+  type AthleteMatchCategoryFilter,
   type ColorWdlStats,
 } from '../utils/portalLogic';
 import type { Tournament } from '../types/chess';
@@ -142,9 +145,10 @@ export function AthleteDetailView({
   onDeleteMember,
   onSelectTournament,
 }: AthleteDetailViewProps) {
-  const [matchFilter, setMatchFilter] = useState<
-    'Semua' | 'Dimainkan' | 'WO' | 'Putih' | 'Hitam'
-  >('Semua');
+  const [matchFilter, setMatchFilter] =
+    useState<AthleteMatchCategoryFilter>('Semua');
+  const [tournamentFilter, setTournamentFilter] = useState<string>('all');
+  const [roundFilter, setRoundFilter] = useState<number | 'all'>('all');
   const [copiedLink, setCopiedLink] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const shareInputRef = useRef<HTMLInputElement | null>(null);
@@ -157,6 +161,8 @@ export function AthleteDetailView({
   useEffect(() => {
     setCopiedLink(false);
     setMatchFilter('Semua');
+    setTournamentFilter('all');
+    setRoundFilter('all');
     setConfirmDeleteOpen(false);
   }, [athleteIdentifier]);
 
@@ -188,28 +194,55 @@ export function AthleteDetailView({
     }
   };
 
-  const filteredMatches = useMemo(() => {
-    if (matchFilter === 'Semua') return profile.matches;
-    if (matchFilter === 'Dimainkan') {
-      return profile.matches.filter((m) => !m.isForfeit);
-    }
-    if (matchFilter === 'WO') {
-      return profile.matches.filter((m) => m.isForfeit);
-    }
-    return profile.matches.filter((m) => m.color === matchFilter);
-  }, [profile.matches, matchFilter]);
+  const matchFilterOptions = useMemo(
+    () => getAthleteMatchFilterOptions(profile.matches, tournamentFilter),
+    [profile.matches, tournamentFilter]
+  );
+
+  const effectiveRoundFilter: number | 'all' =
+    roundFilter === 'all' || matchFilterOptions.rounds.includes(roundFilter)
+      ? roundFilter
+      : 'all';
+
+  const matchesInScopedRoundAndTournament = useMemo(
+    () =>
+      filterAthleteMatchRecords(profile.matches, {
+        category: 'Semua',
+        tournamentId: tournamentFilter,
+        round: effectiveRoundFilter,
+      }),
+    [profile.matches, tournamentFilter, effectiveRoundFilter]
+  );
+
+  const filteredMatches = useMemo(
+    () =>
+      filterAthleteMatchRecords(profile.matches, {
+        category: matchFilter,
+        tournamentId: tournamentFilter,
+        round: effectiveRoundFilter,
+      }),
+    [profile.matches, matchFilter, tournamentFilter, effectiveRoundFilter]
+  );
 
   const playedMatchesCount = useMemo(
-    () => profile.matches.filter((m) => !m.isForfeit).length,
-    [profile.matches]
+    () => matchesInScopedRoundAndTournament.filter((m) => !m.isForfeit).length,
+    [matchesInScopedRoundAndTournament]
+  );
+  const woMatchesCount = useMemo(
+    () => matchesInScopedRoundAndTournament.filter((m) => m.isForfeit).length,
+    [matchesInScopedRoundAndTournament]
   );
   const whiteMatchesCount = useMemo(
-    () => profile.matches.filter((m) => m.color === 'Putih').length,
-    [profile.matches]
+    () =>
+      matchesInScopedRoundAndTournament.filter((m) => m.color === 'Putih')
+        .length,
+    [matchesInScopedRoundAndTournament]
   );
   const blackMatchesCount = useMemo(
-    () => profile.matches.filter((m) => m.color === 'Hitam').length,
-    [profile.matches]
+    () =>
+      matchesInScopedRoundAndTournament.filter((m) => m.color === 'Hitam')
+        .length,
+    [matchesInScopedRoundAndTournament]
   );
 
   const totalPct = (count: number) =>
@@ -801,7 +834,7 @@ export function AthleteDetailView({
               Riwayat Pertandingan per Babak
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Klik nama lawan untuk membuka halaman statistik atlet tersebut.
+              Klik nama lawan untuk membuka halaman statistik atlet tersebut atau filter menurut babak.
             </p>
           </div>
 
@@ -812,9 +845,12 @@ export function AthleteDetailView({
           >
             {(
               [
-                { id: 'Semua', label: `Semua (${profile.matches.length})` },
+                {
+                  id: 'Semua',
+                  label: `Semua (${matchesInScopedRoundAndTournament.length})`,
+                },
                 { id: 'Dimainkan', label: `Dimainkan (${playedMatchesCount})` },
-                { id: 'WO', label: `WO / Forfeit (${profile.walkoverStats.total})` },
+                { id: 'WO', label: `WO / Forfeit (${woMatchesCount})` },
                 { id: 'Putih', label: `Putih (${whiteMatchesCount})` },
                 { id: 'Hitam', label: `Hitam (${blackMatchesCount})` },
               ] as const
@@ -840,6 +876,106 @@ export function AthleteDetailView({
           </div>
         </div>
 
+        {profile.matches.length > 0 && (
+          <div
+            data-testid="match-round-filter-bar"
+            className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {matchFilterOptions.tournaments.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="match-tournament-filter"
+                    className="text-xs font-bold text-[#0F2342] whitespace-nowrap"
+                  >
+                    Turnamen:
+                  </label>
+                  <select
+                    id="match-tournament-filter"
+                    value={tournamentFilter}
+                    onChange={(e) => {
+                      const nextTournament = e.target.value;
+                      setTournamentFilter(nextTournament);
+                      setRoundFilter('all');
+                    }}
+                    className="h-8 rounded border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:border-[#0F2342] focus:outline-none"
+                  >
+                    <option value="all">
+                      Semua Turnamen ({profile.matches.length})
+                    </option>
+                    {matchFilterOptions.tournaments.map((trn) => (
+                      <option key={trn.id} value={trn.id}>
+                        {trn.name} ({trn.count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div
+                role="group"
+                aria-label="Filter babak pertandingan"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <span className="mr-1 text-xs font-bold text-[#0F2342]">
+                  Babak:
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={effectiveRoundFilter === 'all'}
+                  onClick={() => setRoundFilter('all')}
+                  className={`h-8 rounded border px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                    effectiveRoundFilter === 'all'
+                      ? 'border-[#0F2342] bg-[#0F2342] text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F2342] hover:text-[#0F2342]'
+                  }`}
+                >
+                  Semua Babak
+                </button>
+                {matchFilterOptions.rounds.map((rnd) => {
+                  const isActiveRound = effectiveRoundFilter === rnd;
+                  return (
+                    <button
+                      key={rnd}
+                      type="button"
+                      aria-pressed={isActiveRound}
+                      onClick={() => setRoundFilter(rnd)}
+                      className={`font-mono-tabular h-8 rounded border px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                        isActiveRound
+                          ? 'border-[#0F2342] bg-[#0F2342] text-white'
+                          : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F2342] hover:text-[#0F2342]'
+                      }`}
+                    >
+                      Babak {rnd}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {(matchFilter !== 'Semua' ||
+              tournamentFilter !== 'all' ||
+              effectiveRoundFilter !== 'all') && (
+              <div className="flex items-center gap-2.5">
+                <span className="font-mono-tabular text-xs font-semibold text-slate-600">
+                  Menampilkan {filteredMatches.length} dari {profile.matches.length} partai
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMatchFilter('Semua');
+                    setTournamentFilter('all');
+                    setRoundFilter('all');
+                  }}
+                  className="h-8 rounded border border-slate-300 bg-white px-2.5 text-xs font-bold text-[#0F2342] hover:bg-slate-100 whitespace-nowrap"
+                >
+                  Reset Filter
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {filteredMatches.length === 0 ? (
           <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
             Belum ada catatan partai babak per babak untuk filter yang dipilih.
@@ -849,15 +985,16 @@ export function AthleteDetailView({
             <div className="overflow-x-auto">
               <table
                 data-testid="match-history-table"
-                className="w-full min-w-[780px] table-fixed border-collapse text-left text-xs sm:text-sm"
+                className="w-full min-w-[880px] table-fixed border-collapse text-left text-xs sm:text-sm"
               >
                 <colgroup>
-                  <col className="w-[22%]" />
-                  <col className="w-[15%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[26%]" />
+                  <col className="w-[19%]" />
+                  <col className="w-[14%]" />
                   <col className="w-[10%]" />
+                  <col className="w-[23%]" />
                   <col className="w-[15%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[11%]" />
                 </colgroup>
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 uppercase">
@@ -872,6 +1009,9 @@ export function AthleteDetailView({
                     </th>
                     <th scope="col" className="px-4 py-3 align-middle">
                       Lawan
+                    </th>
+                    <th scope="col" className="px-4 py-3 align-middle whitespace-nowrap">
+                      Hasil Akhir Lawan
                     </th>
                     <th scope="col" className="px-4 py-3 text-center align-middle whitespace-nowrap">
                       Hasil
@@ -947,6 +1087,29 @@ export function AthleteDetailView({
                               </div>
                             );
                           })()}
+                        </td>
+                        <td className="px-4 py-3 align-middle">
+                          {m.opponentFinalResult ? (
+                            <div className="font-mono-tabular">
+                              <span className="font-bold text-[#0F2342]">
+                                #{m.opponentFinalResult.rank}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {' '}
+                                / {m.opponentFinalResult.totalParticipants}
+                              </span>
+                              <span className="block text-[11px] font-semibold text-slate-600">
+                                {m.opponentFinalResult.pointsDisplay} Poin
+                                {m.opponentFinalResult.bhDisplay
+                                  ? ` · BH ${m.opponentFinalResult.bhDisplay}`
+                                  : ''}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="font-mono-tabular text-xs text-slate-400">
+                              -
+                            </span>
+                          )}
                         </td>
                         <td className="font-mono-tabular px-4 py-3 text-center align-middle font-bold text-[#0F2342] whitespace-nowrap">
                           {m.result === '*' ? 'Berlangsung' : m.result}

@@ -2051,6 +2051,13 @@ export interface ColorWdlStats {
   scoreRate: number;
 }
 
+export interface OpponentFinalResult {
+  rank: number;
+  totalParticipants: number;
+  pointsDisplay: string;
+  bhDisplay?: string;
+}
+
 export interface AthleteMatchRecord {
   tournamentId: string;
   tournamentName: string;
@@ -2064,6 +2071,7 @@ export interface AthleteMatchRecord {
   opponentName: string;
   opponentSeed?: number;
   opponentPoints?: number | string;
+  opponentFinalResult?: OpponentFinalResult;
   result: string;
   outcome: MatchOutcome;
   isForfeit: boolean;
@@ -3003,6 +3011,19 @@ export function buildAthleteDetailProfile(
       });
     }
 
+    const standingByName = new Map<string, StandingEntry>();
+    const standingBySeed = new Map<number, StandingEntry>();
+    const totalParticipants = tournament.standings.length || tournament.participantsCount;
+    tournament.standings.forEach((s) => {
+      const sKey = normalizeAthleteName(s.name);
+      if (sKey && !standingByName.has(sKey)) {
+        standingByName.set(sKey, s);
+      }
+      if (typeof s.sNo === 'number' && !standingBySeed.has(s.sNo)) {
+        standingBySeed.set(s.sNo, s);
+      }
+    });
+
     const tournamentSeed = standing?.sNo;
     const sortedPairings = [...tournament.pairings].sort((a, b) =>
       a.round !== b.round ? a.round - b.round : a.board - b.board
@@ -3047,6 +3068,12 @@ export function buildAthleteDetailProfile(
         else blackLosses += 1;
       }
 
+      const opponentName = matchesWhite ? pairing.blackName : pairing.whiteName;
+      const opponentSeed = matchesWhite ? pairing.blackSeed : pairing.whiteSeed;
+      const opponentStanding =
+        standingByName.get(normalizeAthleteName(opponentName)) ??
+        (opponentSeed !== undefined ? standingBySeed.get(opponentSeed) : undefined);
+
       matches.push({
         tournamentId: tournament.id,
         tournamentName: tournament.name,
@@ -3057,9 +3084,24 @@ export function buildAthleteDetailProfile(
         color,
         playerNameInMatch: matchesWhite ? pairing.whiteName : pairing.blackName,
         playerPoints: matchesWhite ? pairing.whitePoints : pairing.blackPoints,
-        opponentName: matchesWhite ? pairing.blackName : pairing.whiteName,
-        opponentSeed: matchesWhite ? pairing.blackSeed : pairing.whiteSeed,
+        opponentName,
+        opponentSeed,
         opponentPoints: matchesWhite ? pairing.blackPoints : pairing.whitePoints,
+        ...(opponentStanding
+          ? {
+              opponentFinalResult: {
+                rank: opponentStanding.rank,
+                totalParticipants,
+                pointsDisplay:
+                  opponentStanding.pointsDisplay ?? String(opponentStanding.points),
+                bhDisplay:
+                  opponentStanding.bhDisplay ??
+                  (Number.isFinite(opponentStanding.buchholz)
+                    ? String(opponentStanding.buchholz)
+                    : undefined),
+              },
+            }
+          : {}),
         result: pairing.result,
         outcome,
         isForfeit,
@@ -3150,6 +3192,77 @@ export function buildAthleteDetailProfile(
     matches,
     standingsRecords,
   };
+}
+
+export type AthleteMatchCategoryFilter =
+  | 'Semua'
+  | 'Dimainkan'
+  | 'WO'
+  | 'Putih'
+  | 'Hitam';
+
+export function getAthleteMatchFilterOptions(
+  matches: AthleteMatchRecord[],
+  tournamentFilter = 'all'
+): {
+  tournaments: { id: string; name: string; count: number }[];
+  rounds: number[];
+} {
+  const tournamentMap = new Map<string, { id: string; name: string; count: number }>();
+  const roundSet = new Set<number>();
+
+  matches.forEach((m) => {
+    const existing = tournamentMap.get(m.tournamentId);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      tournamentMap.set(m.tournamentId, {
+        id: m.tournamentId,
+        name: m.tournamentName,
+        count: 1,
+      });
+    }
+    if (tournamentFilter === 'all' || m.tournamentId === tournamentFilter) {
+      roundSet.add(m.round);
+    }
+  });
+
+  return {
+    tournaments: Array.from(tournamentMap.values()),
+    rounds: Array.from(roundSet).sort((a, b) => a - b),
+  };
+}
+
+export function filterAthleteMatchRecords(
+  matches: AthleteMatchRecord[],
+  filters: {
+    category?: AthleteMatchCategoryFilter;
+    tournamentId?: string | 'all';
+    round?: number | 'all';
+  }
+): AthleteMatchRecord[] {
+  const category = filters.category ?? 'Semua';
+  const tournamentId = filters.tournamentId ?? 'all';
+  const round = filters.round ?? 'all';
+
+  return matches.filter((m) => {
+    if (tournamentId !== 'all' && m.tournamentId !== tournamentId) {
+      return false;
+    }
+    if (round !== 'all' && m.round !== round) {
+      return false;
+    }
+    if (category === 'Dimainkan' && m.isForfeit) {
+      return false;
+    }
+    if (category === 'WO' && !m.isForfeit) {
+      return false;
+    }
+    if ((category === 'Putih' || category === 'Hitam') && m.color !== category) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export function parseInitialRankNumericRating(

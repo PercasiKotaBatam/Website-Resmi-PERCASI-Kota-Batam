@@ -14,6 +14,7 @@ import {
   COACH_TITLE_OPTIONS,
   createAthleteSlug,
   evaluatePairingOutcome,
+  filterAthleteMatchRecords,
   filterAthletes,
   filterPairingsByRound,
   formatAthleteBirthDisplay,
@@ -28,6 +29,7 @@ import {
   generateThreeSheetTournamentExcelBytes,
   getAthleteCategoryParts,
   getAthleteCity,
+  getAthleteMatchFilterOptions,
   getInitials,
   getPlayerDisplayParts,
   getTopAthletes,
@@ -2441,6 +2443,104 @@ test('Henny Refelita Ginting, Paraden Pakpahan, Isma Yudi, and Fahrizal Tasrifin
     'Isma Yudi'
   );
 });
+
+test('buildAthleteDetailProfile attaches opponentFinalResult and round/tournament filter helpers work cleanly', () => {
+  const suhandri = buildAthleteDetailProfile('Suhandri', SEED_ATHLETES, SEED_TOURNAMENTS);
+  const firdausR7 = suhandri.matches.find(
+    (m) => m.tournamentId === 'trn-kejurkot-2026' && m.round === 7
+  );
+  assert.ok(firdausR7);
+  assert.equal(normalizeAthleteName(firdausR7.opponentName), 'sahat sitanggang');
+  assert.deepEqual(firdausR7.opponentFinalResult, {
+    rank: 9,
+    totalParticipants: 92,
+    pointsDisplay: '5',
+    bhDisplay: '32',
+  });
+
+  // Charisma Mahadoa Doloksaribu (Firdaus Cup) has WO games in Rounds 3 & 7 and faces Pictor in Round 3
+  const charisma = buildAthleteDetailProfile(
+    'Charisma Mahadoa Doloksaribu',
+    SEED_ATHLETES,
+    SEED_TOURNAMENTS
+  );
+  const firdausR3 = charisma.matches.find((m) => m.round === 3);
+  assert.ok(firdausR3);
+  assert.equal(normalizeAthleteName(firdausR3.opponentName), 'pictor saut hasiholan');
+  assert.ok(firdausR3.opponentFinalResult);
+  assert.equal(firdausR3.opponentFinalResult.totalParticipants, 92);
+
+  // Filter options & multi-criteria filtering for Suhandri (Firdaus Cup rounds 1..7)
+  const scopedFirdausOptions = getAthleteMatchFilterOptions(
+    suhandri.matches,
+    'trn-kejurkot-2026'
+  );
+  assert.deepEqual(scopedFirdausOptions.rounds, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(scopedFirdausOptions.tournaments.length, 1);
+
+  const r4Firdaus = filterAthleteMatchRecords(suhandri.matches, {
+    tournamentId: 'trn-kejurkot-2026',
+    round: 4,
+    category: 'Hitam',
+  });
+  assert.equal(r4Firdaus.length, 1);
+  assert.equal(r4Firdaus[0]?.round, 4);
+  assert.equal(normalizeAthleteName(r4Firdaus[0]!.opponentName), 'rico yuliansyah');
+  assert.equal(r4Firdaus[0]?.opponentFinalResult?.rank, 8);
+
+  const woOnly = filterAthleteMatchRecords(charisma.matches, {
+    category: 'WO',
+    round: 'all',
+  });
+  assert.deepEqual(
+    woOnly.map((m) => m.round),
+    [3, 7]
+  );
+
+  // Multi-tournament scoping with distinct round counts (e.g. 7 rounds vs 2 rounds)
+  const synthMultiMatches = [
+    ...suhandri.matches,
+    {
+      ...suhandri.matches[0]!,
+      tournamentId: 'trn-second',
+      tournamentName: 'Turnamen Kedua',
+      round: 9,
+      board: 2,
+    },
+  ];
+  const allOptions = getAthleteMatchFilterOptions(synthMultiMatches, 'all');
+  assert.equal(allOptions.tournaments.length, 2);
+  assert.deepEqual(allOptions.rounds, [1, 2, 3, 4, 5, 6, 7, 9]);
+  assert.equal(
+    filterAthleteMatchRecords(synthMultiMatches, {
+      tournamentId: 'trn-second',
+      round: 9,
+    }).length,
+    1
+  );
+
+  // Unknown/BYE opponent safely yields undefined opponentFinalResult
+  const byedAthlete = buildAthleteDetailProfile('Pemain BYE', [], [
+    {
+      ...SEED_TOURNAMENTS[0]!,
+      id: 'trn-synth',
+      name: 'Turnamen Uji',
+      standings: [],
+      pairings: [
+        {
+          round: 1,
+          board: 1,
+          whiteName: 'Pemain BYE',
+          blackName: 'BYE',
+          result: '1F - 0F',
+        },
+      ],
+    },
+  ]);
+  assert.equal(byedAthlete.matches.length, 1);
+  assert.equal(byedAthlete.matches[0]?.opponentFinalResult, undefined);
+});
+
 
 
 

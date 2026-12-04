@@ -31,9 +31,13 @@ import {
 
 const STORAGE_KEY = 'percasi_batam_portal_v3';
 const STORAGE_META_KEY = 'percasi_batam_portal_meta_v3';
+const IDB_NAME = 'percasi_batam_portal_idb_v1';
+const IDB_STORE = 'snapshots';
+const IDB_KEY = 'latest';
 
 interface PortalStorageMeta {
   localEdited: boolean;
+  cloudSynced?: boolean;
   updatedAt?: string;
 }
 
@@ -408,40 +412,161 @@ export function migratePortalData(data: PortalData): PortalData {
   };
 }
 
+function openPortalIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeIdbPortalSnapshot(record: {
+  data: PortalData;
+  localEdited: boolean;
+  cloudSynced: boolean;
+}): Promise<void> {
+  const db = await openPortalIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(record, IDB_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+export async function readIdbPortalSnapshot(): Promise<{
+  data: PortalData | null;
+  localEdited: boolean;
+  cloudSynced: boolean;
+}> {
+  const db = await openPortalIdb();
+  if (!db) {
+    return { data: null, localEdited: false, cloudSynced: false };
+  }
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+      req.onsuccess = () => {
+        db.close();
+        const raw = req.result as
+          | { data?: PortalData; localEdited?: boolean; cloudSynced?: boolean }
+          | undefined;
+        if (
+          raw?.data &&
+          Array.isArray(raw.data.athletes) &&
+          Array.isArray(raw.data.tournaments) &&
+          Array.isArray(raw.data.news)
+        ) {
+          resolve({
+            data: raw.data,
+            localEdited: Boolean(raw.localEdited),
+            cloudSynced: Boolean(raw.cloudSynced ?? !raw.localEdited),
+          });
+        } else {
+          resolve({ data: null, localEdited: false, cloudSynced: false });
+        }
+      };
+      req.onerror = () => {
+        db.close();
+        resolve({ data: null, localEdited: false, cloudSynced: false });
+      };
+    } catch {
+      db.close();
+      resolve({ data: null, localEdited: false, cloudSynced: false });
+    }
+  });
+}
+
+async function clearIdbPortalSnapshot(): Promise<void> {
+  const db = await openPortalIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(IDB_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
 export function readLocalPortalSnapshot(): {
   data: PortalData | null;
   localEdited: boolean;
+  cloudSynced: boolean;
 } {
   if (typeof window === 'undefined') {
-    return { data: null, localEdited: false };
+    return { data: null, localEdited: false, cloudSynced: false };
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return { data: null, localEdited: false };
+      return { data: null, localEdited: false, cloudSynced: false };
     }
     const validation = validatePortalBackup(raw);
     if (!validation.valid || !validation.data) {
-      return { data: null, localEdited: false };
+      return { data: null, localEdited: false, cloudSynced: false };
     }
     let localEdited = false;
+    let cloudSynced = false;
     const rawMeta = window.localStorage.getItem(STORAGE_META_KEY);
     if (rawMeta) {
       const parsedMeta = JSON.parse(rawMeta) as Partial<PortalStorageMeta>;
       localEdited = Boolean(parsedMeta.localEdited);
+      cloudSynced =
+        Boolean(parsedMeta.cloudSynced) ||
+        (!localEdited &&
+          Boolean(parsedMeta.updatedAt) &&
+          parsedMeta.updatedAt === validation.data.updatedAt);
     }
-    return { data: validation.data, localEdited };
+    return { data: validation.data, localEdited, cloudSynced };
   } catch {
-    return { data: null, localEdited: false };
+    return { data: null, localEdited: false, cloudSynced: false };
   }
 }
 
 export function loadPortalData(): PortalData {
-  const { data, localEdited } = readLocalPortalSnapshot();
+  const { data, localEdited, cloudSynced } = readLocalPortalSnapshot();
   return pickAuthoritativePortalData({
     seedData: SEED_PORTAL_DATA,
     localData: data,
     localEdited,
+    cloudSynced,
     migrate: migratePortalData,
   });
 }
@@ -475,17 +600,24 @@ export function savePortalData(
       : data.version || SEED_PORTAL_DATA.version,
     updatedAt: nextUpdatedAt,
   };
+  const cloudSynced = !markLocalEdited;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       const meta: PortalStorageMeta = {
         localEdited: markLocalEdited,
+        cloudSynced,
         updatedAt: payload.updatedAt,
       };
       window.localStorage.setItem(STORAGE_META_KEY, JSON.stringify(meta));
     } catch {
-      // Ignore storage errors if private browsing blocks persistence
+      // Ignore storage errors if private browsing or 5MB localStorage limit blocks persistence
     }
+    void writeIdbPortalSnapshot({
+      data: payload,
+      localEdited: markLocalEdited,
+      cloudSynced,
+    });
   }
   return payload;
 }
@@ -498,6 +630,7 @@ export function resetPortalData(): PortalData {
     } catch {
       // Ignore storage errors if private browsing blocks persistence
     }
+    void clearIdbPortalSnapshot();
   }
   return SEED_PORTAL_DATA;
 }
@@ -591,11 +724,17 @@ export async function compressImageToBase64(
 
 export async function compressHomePhotoToBase64(file: File): Promise<string> {
   const attempts: [number, number][] = [
-    [1200, 0.82],
-    [960, 0.72],
-    [760, 0.62],
-    [580, 0.52],
+    [1080, 0.72],
+    [900, 0.64],
+    [760, 0.56],
+    [600, 0.48],
   ];
+  for (const [maxDim, quality] of attempts) {
+    const compressed = await compressImageToBase64(file, maxDim, quality);
+    if (compressed.length <= 160000) {
+      return compressed;
+    }
+  }
   for (const [maxDim, quality] of attempts) {
     const compressed = await compressImageToBase64(file, maxDim, quality);
     if (compressed.length <= 320000) {

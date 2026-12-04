@@ -54,6 +54,7 @@ import {
   fetchPublishedPortalData,
   loadPortalData,
   migratePortalData,
+  readIdbPortalSnapshot,
   readLocalPortalSnapshot,
   resetPortalData,
   savePortalData,
@@ -158,30 +159,55 @@ export default function App() {
     };
   }, []);
 
-  // Load published static/server JSON fallback (never overwrites newer cloud or local-edited snapshots)
+  // Load published static/server JSON fallback & IndexedDB cache (never overwrites newer cloud or local-edited snapshots)
   useEffect(() => {
     let cancelled = false;
-    void fetchPublishedPortalData().then((publishedData) => {
-      if (cancelled || !publishedData || cloudSnapshotRef.current) return;
-      const { data: localData, localEdited } = readLocalPortalSnapshot();
-      const authoritative = pickAuthoritativePortalData({
-        seedData: SEED_PORTAL_DATA,
-        publishedData,
-        localData,
-        localEdited,
-        migrate: migratePortalData,
-      });
-      setPortalData(authoritative);
-      const currentRoute = parseRouteFromLocation(window.location);
-      if (currentRoute.athleteSlug) {
-        setSelectedAthleteTarget(
-          resolveAthleteIdentifierFromSlug(
-            currentRoute.athleteSlug,
-            authoritative.athletes
-          )
-        );
+    void Promise.all([fetchPublishedPortalData(), readIdbPortalSnapshot()]).then(
+      ([publishedData, idbSnapshot]) => {
+        if (cancelled || cloudSnapshotRef.current) return;
+        const localSnapshot = readLocalPortalSnapshot();
+        const localMs = localSnapshot.data
+          ? Date.parse(localSnapshot.data.updatedAt) || 0
+          : 0;
+        const idbMs = idbSnapshot.data
+          ? Date.parse(idbSnapshot.data.updatedAt) || 0
+          : 0;
+
+        const useIdb =
+          Boolean(idbSnapshot.data) &&
+          (idbSnapshot.localEdited || idbSnapshot.cloudSynced) &&
+          idbMs > localMs;
+
+        const chosenLocalData = useIdb ? idbSnapshot.data : localSnapshot.data;
+        const chosenLocalEdited = useIdb
+          ? idbSnapshot.localEdited
+          : localSnapshot.localEdited;
+        const chosenCloudSynced = useIdb
+          ? idbSnapshot.cloudSynced
+          : localSnapshot.cloudSynced;
+
+        if (!publishedData && !chosenLocalData) return;
+
+        const authoritative = pickAuthoritativePortalData({
+          seedData: SEED_PORTAL_DATA,
+          publishedData,
+          localData: chosenLocalData,
+          localEdited: chosenLocalEdited,
+          cloudSynced: chosenCloudSynced,
+          migrate: migratePortalData,
+        });
+        setPortalData(authoritative);
+        const currentRoute = parseRouteFromLocation(window.location);
+        if (currentRoute.athleteSlug) {
+          setSelectedAthleteTarget(
+            resolveAthleteIdentifierFromSlug(
+              currentRoute.athleteSlug,
+              authoritative.athletes
+            )
+          );
+        }
       }
-    });
+    );
     return () => {
       cancelled = true;
     };
@@ -220,8 +246,24 @@ export default function App() {
             : null
         );
       },
-      () => {
-        // Keep cached/seed data active if offline or unreachable
+      (err) => {
+        // Keep cached/seed/published data active if offline, unreachable, or quota-limited
+        setSyncErrorMessage(err.message);
+      },
+      {
+        hasLocalCache: () =>
+          Boolean(readLocalPortalSnapshot().data?.athletes?.length),
+        onCacheConfirmed: (cloudUpdatedAt) => {
+          const { data: localData, localEdited } = readLocalPortalSnapshot();
+          if (
+            localData &&
+            !localEdited &&
+            localData.updatedAt === cloudUpdatedAt &&
+            !cloudSnapshotRef.current
+          ) {
+            cloudSnapshotRef.current = migratePortalData(localData);
+          }
+        },
       }
     );
     return unsubscribe;
@@ -245,7 +287,7 @@ export default function App() {
           const currentLocal = portalDataRef.current;
           const { data: localSnapshot, localEdited } = readLocalPortalSnapshot();
 
-          void bootstrapCloudIfEmpty(currentLocal, user)
+          void bootstrapCloudIfEmpty(currentLocal, user, cloudSnapshotRef.current)
             .then(async ({ seeded, cloudData }) => {
               if (seeded) {
                 cloudSnapshotRef.current = currentLocal;

@@ -3594,9 +3594,17 @@ export function pickAuthoritativePortalData(options: {
   publishedData?: PortalData | null;
   localData?: PortalData | null;
   localEdited?: boolean;
+  cloudSynced?: boolean;
   migrate: (data: PortalData) => PortalData;
 }): PortalData {
-  const { seedData, publishedData, localData, localEdited = false, migrate } = options;
+  const {
+    seedData,
+    publishedData,
+    localData,
+    localEdited = false,
+    cloudSynced = false,
+    migrate,
+  } = options;
   const seedMs = parseTimestampMs(seedData.updatedAt);
   const pubMs = publishedData ? parseTimestampMs(publishedData.updatedAt) : 0;
 
@@ -3604,7 +3612,7 @@ export function pickAuthoritativePortalData(options: {
     publishedData && pubMs >= seedMs ? migrate(publishedData) : migrate(seedData);
   const deployedMs = Math.max(seedMs, pubMs);
 
-  if (!localData || !localEdited) {
+  if (!localData || (!localEdited && !cloudSynced)) {
     return deployedBase;
   }
 
@@ -3679,6 +3687,24 @@ export function formatAthleteBirthDisplay(
     return `Tahun ${birthYear}`;
   }
   return '-';
+}
+
+export function isFirestoreQuotaError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const msg =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : String(error ?? '').toLowerCase();
+  return (
+    code === 'resource-exhausted' ||
+    msg.includes('quota limit exceeded') ||
+    msg.includes('quota exceeded') ||
+    msg.includes('resource-exhausted') ||
+    msg.includes('free daily read units')
+  );
 }
 
 

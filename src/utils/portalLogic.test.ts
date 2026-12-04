@@ -35,6 +35,7 @@ import {
   getPlayerDisplayParts,
   getTopAthletes,
   isAthletePengurus,
+  isFirestoreQuotaError,
   JUNIOR_SUBCATEGORY_OPTIONS,
   MEMBERSHIP_TYPE_OPTIONS,
   mergePairingAndResultSheets,
@@ -81,7 +82,12 @@ import {
   SEED_PORTAL_DATA,
   SEED_TOURNAMENTS,
 } from '../data/seedData';
-import { loadPortalData, migratePortalData, savePortalData } from './storage';
+import {
+  loadPortalData,
+  migratePortalData,
+  readLocalPortalSnapshot,
+  savePortalData,
+} from './storage';
 import {
   buildInitialRankExportSection,
   buildStandingsExportSection,
@@ -2868,14 +2874,119 @@ test('sortTournamentsByDateDesc and filterTournaments automatically sort tournam
   );
 });
 
+test('isFirestoreQuotaError identifies resource-exhausted codes and daily read unit quota messages accurately', () => {
+  assert.equal(isFirestoreQuotaError({ code: 'resource-exhausted' }), true);
+  assert.equal(
+    isFirestoreQuotaError(
+      new Error(
+        'Quota limit exceeded. Cause - Quota exceeded for quota metric Free daily read units per project (free tier database).'
+      )
+    ),
+    true
+  );
+  assert.equal(isFirestoreQuotaError(new Error('resource-exhausted: too many reads')), true);
+  assert.equal(isFirestoreQuotaError({ code: 'permission-denied', message: 'Missing permissions' }), false);
+  assert.equal(isFirestoreQuotaError(new Error('network offline')), false);
+});
 
+test('Cloud-synced snapshots (including legacy localEdited=false metadata) survive older published portal-data.json fallback during Firestore quota exhaustion', () => {
+  const store = new Map<string, string>();
+  const prevWindow = (globalThis as { window?: unknown }).window;
 
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    },
+  };
 
+  try {
+    const olderPublished: PortalData = {
+      ...SEED_PORTAL_DATA,
+      updatedAt: '2026-12-01T13:26:26.109Z',
+      homePhotos: [
+        {
+          id: 'old-photo',
+          imageUrl: 'data:image/jpeg;base64,old',
+          caption: 'Old Photo',
+          order: 0,
+          createdAt: '2026-12-01T12:45:00.000Z',
+        },
+      ],
+    };
 
+    const newerCloudSnapshot: PortalData = {
+      ...SEED_PORTAL_DATA,
+      updatedAt: '2026-12-03T07:30:00.000Z',
+      tournaments: [
+        ...SEED_PORTAL_DATA.tournaments,
+        {
+          ...SEED_PORTAL_DATA.tournaments[0]!,
+          id: 'trn-smp-2026',
+          name: 'Junior Chess Tournament - Kategori SMP',
+          startDate: '2 Desember 2026',
+          endDate: '2 Desember 2026',
+        },
+      ],
+      homePhotos: [
+        {
+          id: 'darwin-photo-new',
+          imageUrl: 'data:image/jpeg;base64,darwinnew',
+          caption: 'Darwin Cup 2026 Terbaru',
+          order: 0,
+          createdAt: '2026-12-03T07:25:00.000Z',
+        },
+      ],
+    };
 
+    // Simulate cloud snapshot saved via savePortalData(..., false)
+    savePortalData(newerCloudSnapshot, false);
+    const snap = readLocalPortalSnapshot();
+    assert.equal(snap.cloudSynced, true);
+    assert.equal(snap.localEdited, false);
 
+    const authoritative = pickAuthoritativePortalData({
+      seedData: SEED_PORTAL_DATA,
+      publishedData: olderPublished,
+      localData: snap.data,
+      localEdited: snap.localEdited,
+      cloudSynced: snap.cloudSynced,
+      migrate: migratePortalData,
+    });
+    assert.ok(
+      authoritative.tournaments.some(
+        (t) => t.name === 'Junior Chess Tournament - Kategori SMP'
+      )
+    );
+    assert.equal(authoritative.homePhotos?.[0]?.id, 'darwin-photo-new');
 
-
-
-
-
+    // Simulate legacy browser STORAGE_META_KEY written BEFORE cloudSynced field existed
+    store.set(
+      'percasi_batam_portal_meta_v3',
+      JSON.stringify({
+        localEdited: false,
+        updatedAt: '2026-12-03T07:30:00.000Z',
+      })
+    );
+    const legacyRecovered = readLocalPortalSnapshot();
+    assert.equal(legacyRecovered.cloudSynced, true);
+    const reloaded = loadPortalData();
+    assert.ok(
+      reloaded.tournaments.some(
+        (t) => t.name === 'Junior Chess Tournament - Kategori SMP'
+      )
+    );
+    assert.equal(reloaded.homePhotos?.[0]?.caption, 'Darwin Cup 2026 Terbaru');
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});

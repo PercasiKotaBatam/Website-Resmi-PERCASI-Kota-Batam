@@ -11,8 +11,10 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromCache,
   getDocFromServer,
   getDocs,
+  getDocsFromCache,
   getDocsFromServer,
   getFirestore,
   onSnapshot,
@@ -30,6 +32,9 @@ import type {
   PortalData,
   Tournament,
 } from '../types/chess';
+import { isFirestoreQuotaError } from './portalLogic';
+
+export { isFirestoreQuotaError };
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'percasikotabatam01@gmail.com';
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
@@ -91,19 +96,6 @@ export function handleFirestoreError(
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-async function testConnection(): Promise<void> {
-  if (typeof window === 'undefined') return;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
-void testConnection();
 
 function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -343,6 +335,9 @@ export async function checkIsFirebaseAdmin(user: User | null): Promise<boolean> 
     const snap = await getDoc(doc(db, 'admins', user.uid));
     return snap.exists();
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      return false;
+    }
     handleFirestoreError(error, OperationType.GET, adminPath);
   }
 }
@@ -410,10 +405,36 @@ export function subscribeFirebaseAuthState(
   return onAuthStateChanged(auth, callback);
 }
 
+const LAST_CLOUD_UPDATED_AT_KEY = 'percasi_batam_last_cloud_updated_at_v1';
+
+function readCachedCloudUpdatedAt(): string {
+  try {
+    return typeof window !== 'undefined'
+      ? window.localStorage.getItem(LAST_CLOUD_UPDATED_AT_KEY) || ''
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+function saveCachedCloudUpdatedAt(updatedAt: string): void {
+  if (!updatedAt) return;
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LAST_CLOUD_UPDATED_AT_KEY, updatedAt);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 async function getDocFresh(ref: DocumentReference<DocumentData>) {
   try {
     return await getDocFromServer(ref);
   } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      return await getDocFromCache(ref);
+    }
     const code = (err as { code?: string })?.code || '';
     const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
     if (
@@ -431,6 +452,9 @@ async function getDocsFresh(colRef: CollectionReference<DocumentData>) {
   try {
     return await getDocsFromServer(colRef);
   } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      return await getDocsFromCache(colRef);
+    }
     const code = (err as { code?: string })?.code || '';
     const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
     if (
@@ -444,13 +468,26 @@ async function getDocsFresh(colRef: CollectionReference<DocumentData>) {
   }
 }
 
+function throwQuotaOrHandleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  if (isFirestoreQuotaError(error)) {
+    throw new Error(
+      'Kuota baca harian Cloud Firestore habis sementara dan akan reset besok. Menampilkan data tersimpan terakhir.'
+    );
+  }
+  handleFirestoreError(error, operationType, path);
+}
+
 export async function fetchCloudPortalData(): Promise<PortalData | null> {
   const metaPath = 'portalMeta/state';
   let metaSnap;
   try {
     metaSnap = await getDocFresh(doc(db, 'portalMeta', 'state'));
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, metaPath);
+    throwQuotaOrHandleFirestoreError(error, OperationType.GET, metaPath);
   }
 
   if (!metaSnap.exists()) {
@@ -462,28 +499,28 @@ export async function fetchCloudPortalData(): Promise<PortalData | null> {
   try {
     athletesSnap = await getDocsFresh(collection(db, 'athletes'));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'athletes');
+    throwQuotaOrHandleFirestoreError(error, OperationType.LIST, 'athletes');
   }
 
   let tournamentsSnap;
   try {
     tournamentsSnap = await getDocsFresh(collection(db, 'tournaments'));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'tournaments');
+    throwQuotaOrHandleFirestoreError(error, OperationType.LIST, 'tournaments');
   }
 
   let newsSnap;
   try {
     newsSnap = await getDocsFresh(collection(db, 'news'));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'news');
+    throwQuotaOrHandleFirestoreError(error, OperationType.LIST, 'news');
   }
 
   let homePhotosSnap;
   try {
     homePhotosSnap = await getDocsFresh(collection(db, 'homePhotos'));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'homePhotos');
+    throwQuotaOrHandleFirestoreError(error, OperationType.LIST, 'homePhotos');
   }
 
   const athletes = athletesSnap.docs.map((d) => d.data() as Athlete);
@@ -500,9 +537,12 @@ export async function fetchCloudPortalData(): Promise<PortalData | null> {
     ? meta.deletedAthleteNames.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
     : [];
 
+  const resolvedUpdatedAt = meta.updatedAt || new Date().toISOString();
+  saveCachedCloudUpdatedAt(resolvedUpdatedAt);
+
   return {
     version: meta.version || '2.0',
-    updatedAt: meta.updatedAt || new Date().toISOString(),
+    updatedAt: resolvedUpdatedAt,
     athletes,
     tournaments,
     news,
@@ -514,7 +554,11 @@ export async function fetchCloudPortalData(): Promise<PortalData | null> {
 
 export function subscribeCloudPortalData(
   onData: (data: PortalData) => void,
-  onSyncError?: (error: Error) => void
+  onSyncError?: (error: Error) => void,
+  options?: {
+    hasLocalCache?: () => boolean;
+    onCacheConfirmed?: (cloudUpdatedAt: string) => void;
+  }
 ): Unsubscribe {
   let lastSeenUpdatedAt = '';
 
@@ -525,6 +569,15 @@ export function subscribeCloudPortalData(
       const meta = metaSnap.data() as Partial<CloudPortalMetaDoc>;
       const updatedAt = meta.updatedAt || '';
       if (updatedAt && updatedAt === lastSeenUpdatedAt) {
+        return;
+      }
+      if (
+        updatedAt &&
+        updatedAt === readCachedCloudUpdatedAt() &&
+        options?.hasLocalCache?.()
+      ) {
+        lastSeenUpdatedAt = updatedAt;
+        options?.onCacheConfirmed?.(updatedAt);
         return;
       }
       lastSeenUpdatedAt = updatedAt;
@@ -542,6 +595,17 @@ export function subscribeCloudPortalData(
         });
     },
     (error) => {
+      if (isFirestoreQuotaError(error)) {
+        console.warn('Cloud Firestore daily quota limit reached; using local/published data.');
+        if (onSyncError) {
+          onSyncError(
+            new Error(
+              'Kuota baca harian Cloud Firestore habis sementara dan akan reset besok. Menampilkan data tersimpan terakhir.'
+            )
+          );
+        }
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.GET, 'portalMeta/state');
       } catch (wrappedErr) {
@@ -579,7 +643,7 @@ async function commitChunkedMutations(mutations: BatchMutation[]): Promise<void>
       await batch.commit();
     } catch (error) {
       const firstPath = `${chunk[0]?.collectionName ?? 'unknown'}/${chunk[0]?.id ?? ''}`;
-      handleFirestoreError(error, OperationType.WRITE, firstPath);
+      throwQuotaOrHandleFirestoreError(error, OperationType.WRITE, firstPath);
     }
   }
 }
@@ -748,22 +812,33 @@ export async function publishPortalDataToCloud(
   });
 
   await commitChunkedMutations(mutations);
+  saveCachedCloudUpdatedAt(metaDoc.updatedAt);
 }
 
 export async function bootstrapCloudIfEmpty(
   currentPortalData: PortalData,
-  user: User
+  user: User,
+  cachedSnapshot?: PortalData | null
 ): Promise<{ seeded: boolean; cloudData: PortalData | null }> {
   let metaSnap;
   try {
     metaSnap = await getDocFresh(doc(db, 'portalMeta', 'state'));
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, 'portalMeta/state');
+    throwQuotaOrHandleFirestoreError(error, OperationType.GET, 'portalMeta/state');
   }
 
   if (!metaSnap.exists()) {
     await publishPortalDataToCloud(currentPortalData, null, user);
     return { seeded: true, cloudData: currentPortalData };
+  }
+
+  const meta = metaSnap.data() as Partial<CloudPortalMetaDoc>;
+  if (
+    meta.updatedAt &&
+    cachedSnapshot &&
+    cachedSnapshot.updatedAt === meta.updatedAt
+  ) {
+    return { seeded: false, cloudData: cachedSnapshot };
   }
 
   const cloudData = await fetchCloudPortalData();

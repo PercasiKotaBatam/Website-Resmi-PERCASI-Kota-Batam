@@ -71,6 +71,11 @@ export function AdminToolbar({
               Gagal menyinkronkan ke Cloud
               {syncErrorMessage ? `: ${syncErrorMessage}` : ' — perubahan masih tersimpan lokal'}
             </span>
+          ) : syncErrorMessage ? (
+            <span className="inline-flex items-center gap-1 font-semibold text-amber-900">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+              {syncErrorMessage}
+            </span>
           ) : !isCloudAdmin ? (
             <span className="inline-flex items-center gap-1 font-semibold text-[#B91C1C]">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

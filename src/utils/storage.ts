@@ -17,6 +17,7 @@ import {
 import type { Athlete, HomePhoto, InitialRankEntry, PortalData } from '../types/chess';
 import {
   ALL_SUBCATEGORY_OPTIONS,
+  areAthleteNamesEquivalent,
   CITY_OPTIONS,
   inferAthleteCity,
   normalizeAthleteName,
@@ -112,9 +113,142 @@ export function migratePortalData(data: PortalData): PortalData {
   const deletedIdSet = new Set<string>(deletedAthleteIds);
   const deletedNameSet = new Set<string>(deletedAthleteNames);
 
+  const scoreAthleteId = (id: string): number => {
+    if (!id) return 0;
+    if (id.startsWith('ath-pengurus-')) return 100;
+    if (/^ath-\d+$/.test(id)) return 90;
+    if (/^ath-fc-\d+$/.test(id)) return 80;
+    if (/^ath-dc-\d+$/.test(id)) return 70;
+    if (/^ath-fc-init-\d+$/.test(id)) return 60;
+    if (/-(?:ir|st)-/.test(id)) return 40;
+    if (/-p\d+-|^ath-sync-/.test(id)) return 10;
+    return 55;
+  };
+
+  const mergeAthletePair = (existing: Athlete, incoming: Athlete): Athlete => {
+    const seedMatch =
+      SEED_ATHLETE_BY_NAME.get(normalizeAthleteName(existing.fullName)) ??
+      SEED_ATHLETE_BY_NAME.get(normalizeAthleteName(incoming.fullName)) ??
+      SEED_ATHLETES.find((s) => s.id === existing.id || s.id === incoming.id);
+
+    const existingBetterId =
+      seedMatch && existing.id === seedMatch.id
+        ? true
+        : seedMatch && incoming.id === seedMatch.id
+          ? false
+          : scoreAthleteId(existing.id) >= scoreAthleteId(incoming.id);
+
+    const primary = existingBetterId ? existing : incoming;
+    const secondary = existingBetterId ? incoming : existing;
+
+    const pickBetterClub = (aClub?: string, bClub?: string): string => {
+      const ca = (aClub ?? '').trim();
+      const cb = (bClub ?? '').trim();
+      const validA = Boolean(ca && ca !== '-');
+      const validB = Boolean(cb && cb !== '-');
+      if (validA && !validB) return ca;
+      if (validB && !validA) return cb;
+      if (!validA && !validB) return '-';
+      if (
+        cb.length > ca.length &&
+        cb.toLowerCase().includes(ca.toLowerCase())
+      ) {
+        return cb;
+      }
+      return ca;
+    };
+
+    const resolvedCity =
+      primary.city && CITY_OPTIONS.includes(primary.city) && primary.city !== 'Kota Batam'
+        ? primary.city
+        : secondary.city &&
+            CITY_OPTIONS.includes(secondary.city) &&
+            secondary.city !== 'Kota Batam'
+          ? secondary.city
+          : primary.city || secondary.city || 'Kota Batam';
+
+    const pickBetterDistrict = (): Athlete['district'] => {
+      if (resolvedCity !== 'Kota Batam') return '-';
+      const dPrimary = primary.district;
+      const dSecondary = secondary.district;
+      const isSpecific = (d?: Athlete['district']): boolean =>
+        Boolean(d && d !== '-' && d !== 'Batam Kota');
+      if (isSpecific(dPrimary)) return dPrimary;
+      if (isSpecific(dSecondary)) return dSecondary;
+      if (dPrimary && dPrimary !== '-') return dPrimary;
+      if (dSecondary && dSecondary !== '-') return dSecondary;
+      return 'Batam Kota';
+    };
+
+    const pickCanonicalName = (): string => {
+      if (seedMatch?.fullName) return seedMatch.fullName;
+      const pNorm = normalizeAthleteName(primary.fullName);
+      const sNorm = normalizeAthleteName(secondary.fullName);
+      if (pNorm === sNorm) {
+        if (primary.fullName.toLowerCase() === pNorm) return primary.fullName;
+        if (secondary.fullName.toLowerCase() === sNorm) return secondary.fullName;
+      }
+      if (
+        secondary.fullName.length > primary.fullName.length &&
+        secondary.fullName.toLowerCase().startsWith(primary.fullName.toLowerCase())
+      ) {
+        return secondary.fullName;
+      }
+      return primary.fullName;
+    };
+
+    const isGenericParticipantBio = (bio?: string): boolean =>
+      !bio || /^Atlet catur (?:terdaftar|asal .* terdaftar)/i.test(bio.trim());
+
+    const mergedBio =
+      !isGenericParticipantBio(primary.bio)
+        ? primary.bio
+        : !isGenericParticipantBio(secondary.bio)
+          ? secondary.bio
+          : primary.bio || secondary.bio;
+
+    const mergedStatus: Athlete['federationStatus'] =
+      primary.federationStatus === 'Pengurus' ||
+      secondary.federationStatus === 'Pengurus'
+        ? 'Pengurus'
+        : 'Atlet';
+
+    return {
+      ...secondary,
+      ...primary,
+      id:
+        seedMatch && (primary.id === seedMatch.id || secondary.id === seedMatch.id)
+          ? seedMatch.id
+          : primary.id,
+      fullName: pickCanonicalName(),
+      title: primary.title !== 'Non-Gelar' ? primary.title : secondary.title,
+      subCategory: primary.subCategory ?? secondary.subCategory,
+      coachTitle: primary.coachTitle ?? secondary.coachTitle,
+      arbiterTitle: primary.arbiterTitle ?? secondary.arbiterTitle,
+      committeeRole: primary.committeeRole ?? secondary.committeeRole,
+      photoUrl: primary.photoUrl ?? secondary.photoUrl,
+      birthDate: primary.birthDate ?? secondary.birthDate,
+      birthYear: primary.birthYear ?? secondary.birthYear,
+      club: pickBetterClub(primary.club, secondary.club),
+      city: resolvedCity,
+      district: pickBetterDistrict(),
+      bio: mergedBio,
+      federationStatus: mergedStatus,
+      ratings: {
+        standard: Math.max(primary.ratings?.standard ?? 0, secondary.ratings?.standard ?? 0),
+        rapid: Math.max(primary.ratings?.rapid ?? 0, secondary.ratings?.rapid ?? 0),
+        blitz: Math.max(primary.ratings?.blitz ?? 0, secondary.ratings?.blitz ?? 0),
+      },
+      tournamentHistory:
+        (primary.tournamentHistory?.length ?? 0) >= (secondary.tournamentHistory?.length ?? 0)
+          ? primary.tournamentHistory
+          : secondary.tournamentHistory,
+    };
+  };
+
   const dedupedAthletes: Athlete[] = [];
-  const seenAthleteKeys = new Set<string>();
-  const seenAthleteIds = new Set<string>();
+  const athleteIndexByKey = new Map<string, number>();
+  const athleteIndexById = new Map<string, number>();
 
   safeAthletes.forEach((a) => {
     const legacy = a as Athlete & { percasiId?: string; fideId?: string };
@@ -140,18 +274,19 @@ export function migratePortalData(data: PortalData): PortalData {
       return;
     }
     const key = normalizeAthleteName(normalizedFullName);
-    if (key && deletedNameSet.has(key)) {
+    if (
+      key &&
+      (deletedNameSet.has(key) ||
+        deletedAthleteNames.some((del) =>
+          areAthleteNamesEquivalent(normalizedFullName, del)
+        ))
+    ) {
       return;
     }
-    if ((key && seenAthleteKeys.has(key)) || (rest.id && seenAthleteIds.has(rest.id))) {
-      return;
-    }
-    if (key) seenAthleteKeys.add(key);
-    if (rest.id) seenAthleteIds.add(rest.id);
 
+    const canonicalNameMatch = key ? SEED_ATHLETE_BY_NAME.get(key) : undefined;
     const seedMatch =
-      (key ? SEED_ATHLETE_BY_NAME.get(key) : undefined) ??
-      SEED_ATHLETES.find((s) => s.id === rest.id);
+      canonicalNameMatch ?? SEED_ATHLETES.find((s) => s.id === rest.id);
     const resolvedCity =
       rest.city && CITY_OPTIONS.includes(rest.city)
         ? rest.city
@@ -190,9 +325,9 @@ export function migratePortalData(data: PortalData): PortalData {
         ? rest.subCategory
         : undefined;
 
-    dedupedAthletes.push({
+    const preparedAthlete: Athlete = {
       ...rest,
-      fullName: normalizedFullName,
+      fullName: canonicalNameMatch?.fullName ?? normalizedFullName,
       ...(validSubCategory ? { subCategory: validSubCategory } : {}),
       ...(coachTitle ? { coachTitle } : {}),
       ...(arbiterTitle ? { arbiterTitle } : {}),
@@ -211,7 +346,39 @@ export function migratePortalData(data: PortalData): PortalData {
             (rec.tournamentName || '').trim()
           )
       ),
-    });
+    };
+
+    const existingIdxById = rest.id ? athleteIndexById.get(rest.id) : undefined;
+    const existingIdxByKey = key ? athleteIndexByKey.get(key) : undefined;
+    const existingIdxByEquiv =
+      existingIdxById === undefined && existingIdxByKey === undefined
+        ? dedupedAthletes.findIndex((existing) =>
+            areAthleteNamesEquivalent(existing.fullName, preparedAthlete.fullName)
+          )
+        : -1;
+
+    const existingIdx =
+      existingIdxById ??
+      existingIdxByKey ??
+      (existingIdxByEquiv >= 0 ? existingIdxByEquiv : undefined);
+
+    if (existingIdx !== undefined) {
+      const merged = mergeAthletePair(dedupedAthletes[existingIdx]!, preparedAthlete);
+      dedupedAthletes[existingIdx] = merged;
+      const mergedKey = normalizeAthleteName(merged.fullName);
+      if (mergedKey) athleteIndexByKey.set(mergedKey, existingIdx);
+      if (key) athleteIndexByKey.set(key, existingIdx);
+      if (merged.id) athleteIndexById.set(merged.id, existingIdx);
+      if (rest.id) athleteIndexById.set(rest.id, existingIdx);
+      return;
+    }
+
+    const newIdx = dedupedAthletes.length;
+    dedupedAthletes.push(preparedAthlete);
+    if (key) athleteIndexByKey.set(key, newIdx);
+    const canonicalPreparedKey = normalizeAthleteName(preparedAthlete.fullName);
+    if (canonicalPreparedKey) athleteIndexByKey.set(canonicalPreparedKey, newIdx);
+    if (preparedAthlete.id) athleteIndexById.set(preparedAthlete.id, newIdx);
   });
 
   const existingNames = new Set(
@@ -223,8 +390,14 @@ export function migratePortalData(data: PortalData): PortalData {
     return (
       !deletedIdSet.has(seedAth.id) &&
       !deletedNameSet.has(seedKey) &&
+      !deletedAthleteNames.some((del) =>
+        areAthleteNamesEquivalent(seedAth.fullName, del)
+      ) &&
       !existingNames.has(seedKey) &&
-      !existingIds.has(seedAth.id)
+      !existingIds.has(seedAth.id) &&
+      !dedupedAthletes.some((a) =>
+        areAthleteNamesEquivalent(a.fullName, seedAth.fullName)
+      )
     );
   });
   const mergedAthletes = [...dedupedAthletes, ...missingSeedAthletes];

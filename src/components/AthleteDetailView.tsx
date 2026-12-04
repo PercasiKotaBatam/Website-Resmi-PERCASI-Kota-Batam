@@ -251,6 +251,10 @@ export function AthleteDetailView({
       : '0%';
 
   const isPengurusOnly = profile.federationStatus === 'Pengurus';
+  const hideTournamentStats =
+    isPengurusOnly &&
+    profile.matches.length === 0 &&
+    profile.standingsRecords.length === 0;
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
@@ -376,7 +380,7 @@ export function AthleteDetailView({
                 {profile.arbiterTitle && (
                   <TitleBadge title={profile.arbiterTitle} variant="arbiter" />
                 )}
-                {!isPengurusOnly && (
+                {!hideTournamentStats && (
                   <span className="font-semibold text-slate-700">
                     {profile.category}
                   </span>
@@ -455,7 +459,7 @@ export function AthleteDetailView({
                       : '-'}
                   </strong>
                 </span>
-                {!isPengurusOnly && profile.seedNumber !== undefined && (
+                {!hideTournamentStats && profile.seedNumber !== undefined && (
                   <span className="font-mono-tabular">
                     Seed Turnamen:{' '}
                     <strong className="text-slate-900">#{profile.seedNumber}</strong>
@@ -465,8 +469,8 @@ export function AthleteDetailView({
             </div>
           </div>
 
-          {/* Ratings Summary (hidden for Pengurus) */}
-          {!isPengurusOnly &&
+          {/* Ratings Summary (hidden only for Pengurus without tournament activity) */}
+          {!hideTournamentStats &&
             (profile.ratings ? (
               <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-md border border-slate-200 bg-slate-50 py-3.5 text-center lg:w-80 shrink-0">
                 <div className="px-3">
@@ -557,8 +561,8 @@ export function AthleteDetailView({
         </div>
       </section>
 
-      {/* Main Statistics: Total & Color Breakdown (Atlet only) */}
-      {!isPengurusOnly && (
+      {/* Main Statistics: Total & Color Breakdown */}
+      {!hideTournamentStats && (
         <>
           <section aria-labelledby="athlete-stats-heading" className="space-y-5">
         <div className="border-b border-slate-200 pb-3">

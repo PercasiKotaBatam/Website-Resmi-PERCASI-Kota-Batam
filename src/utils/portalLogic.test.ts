@@ -4,6 +4,8 @@ import * as XLSX from 'xlsx';
 import {
   applyParticipantRenamesToPortalData,
   ARBITER_TITLE_OPTIONS,
+  areAthleteNamesEquivalent,
+  areNamesSimilarForSameTournamentSeed,
   buildAthleteDetailProfile,
   buildAthleteHash,
   buildAthleteShareUrl,
@@ -18,6 +20,7 @@ import {
   filterAthletes,
   filterPairingsByRound,
   filterTournaments,
+  foldAthleteNamePhonetic,
   formatAthleteBirthDisplay,
   formatAthleteCategoryLabel,
   formatAthleteLocation,
@@ -2990,3 +2993,284 @@ test('Cloud-synced snapshots (including legacy localEdited=false metadata) survi
     }
   }
 });
+
+test('migratePortalData merges Denis/Dennis Liu and all cross-tournament spelling variants while buildAthleteDetailProfile aggregates games and round history across tournaments', () => {
+  const firdausSeed = SEED_TOURNAMENTS.find((t) => t.id === 'trn-kejurkot-2026')!;
+  const darwinSeed = SEED_TOURNAMENTS.find((t) => t.id === 'trn-darwin-cup-2026')!;
+
+  const liveCloudDarwinWithPairings: Tournament = {
+    ...darwinSeed,
+    pairings: [
+      { round: 1, board: 42, whiteSeed: 42, whiteName: 'Dennis Liu', whitePoints: 0, result: '1 - 0', blackPoints: 0, blackName: 'Lawan DC 1', blackSeed: 120 },
+      { round: 2, board: 10, whiteSeed: 5, whiteName: 'Tony Chandra', whitePoints: 1, result: '0 - 1', blackPoints: 1, blackName: 'Dennis Liu', blackSeed: 42 },
+      { round: 3, board: 8, whiteSeed: 42, whiteName: 'Dennis Liu', whitePoints: 2, result: '½ - ½', blackPoints: 2, blackName: 'Michael Yohannes', blackSeed: 92 },
+      { round: 4, board: 12, whiteSeed: 72, whiteName: 'Iryandi', whitePoints: 2, result: '0 - 1', blackPoints: 2.5, blackName: 'Dennis Liu', blackSeed: 42 },
+      { round: 5, board: 9, whiteSeed: 42, whiteName: 'Dennis Liu', whitePoints: 3.5, result: '1 - 0', blackPoints: 3, blackName: 'Ridho Kurniawan', blackSeed: 117 },
+      { round: 6, board: 7, whiteSeed: 42, whiteName: 'Dennis Liu', whitePoints: 4.5, result: '1 - 0', blackPoints: 4.5, blackName: 'Rizky Ritonga', blackSeed: 118 },
+      { round: 7, board: 5, whiteSeed: 76, whiteName: 'Jepriansyah', whitePoints: 5, result: '0 - 1', blackPoints: 5.5, blackName: 'Dennis Liu', blackSeed: 42 },
+      { round: 8, board: 6, whiteSeed: 42, whiteName: 'Dennis Liu', whitePoints: 6.5, result: '1 - 0', blackPoints: 6, blackName: 'Muhammad Fatih Alkautsar Hamonan', blackSeed: 97 },
+      { round: 9, board: 7, whiteSeed: 144, whiteName: 'Yan Vitra', whitePoints: 6.5, result: '1 - 0', blackPoints: 7.5, blackName: 'Dennis Liu', blackSeed: 42 },
+      { round: 9, board: 20, whiteSeed: 39, whiteName: 'Tony Chandra', whitePoints: 5, result: '1 - 0', blackPoints: 5, blackName: 'Dr. Zamila Asrul', blackSeed: 43 },
+    ],
+    standings: darwinSeed.standings.map((s) => {
+      if (s.sNo === 42) return { ...s, rank: 8, name: 'Dennis Liu', club: 'Pokemonster' };
+      if (s.name === 'Toni Candra') return { ...s, sNo: 39, name: 'Tony Chandra' };
+      return s;
+    }),
+  };
+
+  // Simulate legacy live Cloud Firestore portal data containing duplicate athlete records for variant spellings
+  const dirtyAthletes: Athlete[] = [
+    ...SEED_ATHLETES,
+    {
+      id: 'ath-darwin-cup-202-p1-42b-42',
+      fullName: 'Dennis Liu',
+      title: 'Non-Gelar',
+      category: 'Senior Putra',
+      gender: 'Putra',
+      club: '-',
+      city: 'Kota Batam',
+      district: 'Batam Kota',
+      ratings: { standard: 0, rapid: 0, blitz: 0 },
+      bio: 'Peserta Darwin Cup 2026',
+      federationStatus: 'Atlet',
+      tournamentHistory: [],
+    },
+    {
+      id: 'ath-darwin-cup-202-p6-7w-377',
+      fullName: 'Denis Liu',
+      title: 'Non-Gelar',
+      category: 'Junior U-18',
+      gender: 'Putra',
+      club: 'Pokemonster Chess Club',
+      city: 'Kota Batam',
+      district: 'Batam Kota',
+      ratings: { standard: 0, rapid: 0, blitz: 0 },
+      bio: 'Peserta Darwin Cup 2026',
+      federationStatus: 'Atlet',
+      tournamentHistory: [],
+    },
+    {
+      id: 'ath-fc-013',
+      fullName: 'Maetimbul',
+      title: 'Non-Gelar',
+      category: 'Senior Putra',
+      gender: 'Putra',
+      club: '-',
+      city: 'Kota Batam',
+      district: 'Batam Kota',
+      ratings: { standard: 1750, rapid: 1750, blitz: 1750 },
+      bio: 'Peserta Firdaus Cup 2026',
+      federationStatus: 'Atlet',
+      tournamentHistory: [],
+    },
+    {
+      id: 'ath-darwin-cup-202-ir-043',
+      fullName: 'Dr. Zamila Asrul',
+      title: 'Non-Gelar',
+      category: 'Senior Putra',
+      gender: 'Putra',
+      club: '-',
+      city: 'Kota Batam',
+      district: 'Batam Kota',
+      ratings: { standard: 0, rapid: 0, blitz: 0 },
+      bio: 'Peserta Darwin Cup 2026',
+      federationStatus: 'Atlet',
+      tournamentHistory: [],
+    },
+  ];
+
+  const migrated = migratePortalData({
+    ...SEED_PORTAL_DATA,
+    athletes: dirtyAthletes,
+    tournaments: [liveCloudDarwinWithPairings, firdausSeed],
+  });
+
+  // 1) Denis Liu & Dennis Liu merged into ONE canonical record preserving richest club metadata
+  const denisMatches = migrated.athletes.filter((a) =>
+    areAthleteNamesEquivalent(a.fullName, 'Denis Liu')
+  );
+  assert.equal(denisMatches.length, 1);
+  assert.equal(denisMatches[0]?.fullName, 'Denis Liu');
+  assert.equal(denisMatches[0]?.club, 'Pokemonster Chess Club');
+
+  // 2) Mae Timbul (Pengurus) & Maetimbul (1750 rating) merged preserving ath-pengurus-sar3 + rating 1750
+  const maeMatches = migrated.athletes.filter((a) =>
+    areAthleteNamesEquivalent(a.fullName, 'Mae Timbul')
+  );
+  assert.equal(maeMatches.length, 1);
+  assert.equal(maeMatches[0]?.id, 'ath-pengurus-sar3');
+  assert.equal(maeMatches[0]?.federationStatus, 'Pengurus');
+  assert.equal(maeMatches[0]?.ratings.standard, 1750);
+
+  // 3) Dr. Zamila Asrul & Zamila Asrul merged cleanly into ONE record
+  const zamilaMatches = migrated.athletes.filter((a) =>
+    areAthleteNamesEquivalent(a.fullName, 'Zamila Asrul')
+  );
+  assert.equal(zamilaMatches.length, 1);
+
+  // 4) Denis Liu profile (via id, 'Denis Liu', OR 'Dennis Liu') aggregates Firdaus (7) + Darwin (9) = 16 games
+  const denisProfile = buildAthleteDetailProfile(
+    'Denis Liu',
+    migrated.athletes,
+    migrated.tournaments
+  );
+  const dennisAliasProfile = buildAthleteDetailProfile(
+    'Dennis Liu',
+    migrated.athletes,
+    migrated.tournaments
+  );
+  assert.equal(denisProfile.fullName, 'Denis Liu');
+  assert.equal(dennisAliasProfile.fullName, 'Denis Liu');
+  assert.equal(denisProfile.scheduledGames, 16);
+  assert.equal(
+    denisProfile.matches.filter((m) => m.tournamentId === 'trn-kejurkot-2026').length,
+    7
+  );
+  assert.equal(
+    denisProfile.matches.filter((m) => m.tournamentId === 'trn-darwin-cup-2026').length,
+    9
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('dennis-liu', migrated.athletes),
+    denisProfile.registeredAthlete?.id
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('denis-liu', migrated.athletes),
+    denisProfile.registeredAthlete?.id
+  );
+
+  // 5) Other cross-tournament variant pairs aggregate games from BOTH Firdaus Cup & Darwin Cup
+  const pairChecks: [string, string, number][] = [
+    ['Toni Candra', 'Tony Chandra', 2],
+    ['Iryandi', 'Iriandi', 8],
+    ['Michael Yohannes', 'Michael Yohanes', 8],
+    ['Ridho Kurniawan', 'Rido Kurniawan', 8],
+    ['Rizky Ritonga', 'Rizki Ritonga', 8],
+    ['Jepriansyah', 'Jepriasyah', 8],
+    ['Muhammad Fatih Alkautsar Hamonangan', 'Muhammad Fatih Alkautsar Hamonan', 8],
+    ['Yan Vitra', 'Yan Fitra', 8],
+  ];
+  pairChecks.forEach(([canonical, variant, expectedMatches]) => {
+    const profileA = buildAthleteDetailProfile(canonical, migrated.athletes, migrated.tournaments);
+    const profileB = buildAthleteDetailProfile(variant, migrated.athletes, migrated.tournaments);
+    assert.equal(
+      profileA.matches.length,
+      expectedMatches,
+      `Expected ${expectedMatches} combined matches for ${canonical} / ${variant}, got ${profileA.matches.length}`
+    );
+    assert.equal(profileB.matches.length, profileA.matches.length);
+    assert.ok(
+      profileA.matches.some((m) => m.tournamentId === 'trn-darwin-cup-2026'),
+      `Expected Darwin Cup match history for ${canonical}`
+    );
+  });
+
+  // Mae Timbul includes all 7 Firdaus Cup matches played under 'Maetimbul'
+  const maeProfile = buildAthleteDetailProfile(
+    'ath-pengurus-sar3',
+    migrated.athletes,
+    migrated.tournaments
+  );
+  assert.equal(maeProfile.scheduledGames, 7);
+  assert.equal(maeProfile.matches.length, 7);
+});
+
+test('General phonetic folding and fuzzy equivalence handle unseen future tournament uploads while blocking false-positive merges', () => {
+  assert.equal(foldAthleteNamePhonetic('Dennis Liu'), 'denis liu');
+  assert.equal(foldAthleteNamePhonetic('Dr. Ahmad Taufiq Hidayyat'), 'ahmad taufik hidaiat');
+  assert.equal(
+    areAthleteNamesEquivalent('Ahmad Taufiq Hidayat', 'Ahmad Taufik Hidayyat'),
+    true
+  );
+  assert.equal(
+    areAthleteNamesEquivalent('Ahmad Taufiq Hidayat', 'Dr. Ahmad Taufiq Hidayat'),
+    true
+  );
+
+  // Unseen existing DB athlete with future Excel tournament spelling variant
+  const existingDbAthlete: Athlete = {
+    id: 'ath-custom-taufiq',
+    fullName: 'Ahmad Taufiq Hidayat',
+    title: 'Non-Gelar',
+    category: 'Senior Putra',
+    gender: 'Putra',
+    club: 'KOCAK',
+    city: 'Kota Batam',
+    district: 'Batam Kota',
+    ratings: { standard: 1850, rapid: 1850, blitz: 1850 },
+    bio: 'Atlet',
+    federationStatus: 'Atlet',
+    tournamentHistory: [],
+  };
+
+  const futureUploadedTournament: Tournament = {
+    id: 'trn-walikota-future',
+    name: 'Turnamen Masa Depan 2027',
+    status: 'Selesai',
+    startDate: '10 Jan 2027',
+    endDate: '11 Jan 2027',
+    venue: 'Batam Center',
+    timeControlCategory: 'Catur Cepat',
+    timeControlDetail: '15 menit',
+    rounds: 2,
+    chiefArbiter: 'Wasit',
+    organizer: 'PERCASI Kota Batam',
+    participantsCount: 2,
+    description: '',
+    initialRankings: [
+      { sNo: 1, name: 'Dr. Ahmad Taufik Hidayyat', gender: 'Putra', rating: 1850, fed: 'INA', clubCity: 'KOCAK' },
+    ],
+    standings: [
+      { rank: 1, sNo: 1, title: 'Non-Gelar', name: 'Ahmad Taufik Hidayyat', rating: 1850, fed: 'INA', club: 'KOCAK', points: 2, buchholz: 1, ratingChange: 0 },
+    ],
+    pairings: [
+      { round: 1, board: 1, whiteSeed: 1, whiteName: 'Ahmad Taufik Hidayyat', result: '1 - 0', blackSeed: 2, blackName: 'Lawan Masa Depan' },
+      { round: 2, board: 1, whiteSeed: 2, whiteName: 'Lawan Masa Depan', result: '0 - 1', blackSeed: 1, blackName: 'Dr. Ahmad Taufiq Hidayat' },
+    ],
+  };
+
+  const synced = syncAthletesFromTournaments([existingDbAthlete], [futureUploadedTournament]);
+  assert.equal(
+    synced.filter((a) => /taufi[qk]/i.test(a.fullName)).length,
+    1,
+    'Future upload spelling variation must not duplicate existing DB athlete'
+  );
+  assert.equal(synced.length, 2, 'Only new opponent Lawan Masa Depan should be added');
+
+  const profile = buildAthleteDetailProfile(
+    'Ahmad Taufiq Hidayat',
+    synced,
+    [futureUploadedTournament]
+  );
+  assert.equal(profile.scheduledGames, 2);
+  assert.equal(profile.matches.length, 2);
+  assert.equal(profile.standingsRecords.length, 1);
+
+  // Strict negative guards against false positives
+  const falsePositivePairs: [string, string][] = [
+    ['Hakimi', 'Zaimi'],
+    ['Muchrizal', 'Fachrizal'],
+    ['Afizal', 'Aprizal'],
+    ['Efendi Harahap', 'Ahmad Effendi Harahap'],
+    ['Franki S.', 'Franky Simanjuntak'],
+    ['Jack', 'Jack Mamba'],
+    ['Azka Abqori Sofendra', 'Dendra Sitohang'],
+    ['David Simamora', 'Tony Chandra'],
+    ['Andi Putra', 'Andi Putri'],
+    ['Muhammad Abdullah', 'Muhammad Abdullah Hakim'],
+  ];
+  falsePositivePairs.forEach(([a, b]) => {
+    assert.equal(
+      areAthleteNamesEquivalent(a, b),
+      false,
+      `Distinct players "${a}" and "${b}" must NOT be merged`
+    );
+    assert.equal(
+      areNamesSimilarForSameTournamentSeed(a, b),
+      false,
+      `Distinct players "${a}" and "${b}" must NOT match by same-tournament seed fallback`
+    );
+  });
+});
+

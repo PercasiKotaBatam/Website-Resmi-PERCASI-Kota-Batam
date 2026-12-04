@@ -1543,8 +1543,12 @@ export function mergePairingAndResultSheets(
     const candidateBoardIdx = byRoundBoard.get(rbKey);
     if (candidateBoardIdx !== undefined) {
       const candidate = merged[candidateBoardIdx]!;
-      const sameWhite = normalizeAthleteName(candidate.whiteName) === wKey;
-      const sameBlack = normalizeAthleteName(candidate.blackName) === bKey;
+      const sameWhite =
+        normalizeAthleteName(candidate.whiteName) === wKey ||
+        areAthleteNamesEquivalent(candidate.whiteName, res.whiteName);
+      const sameBlack =
+        normalizeAthleteName(candidate.blackName) === bKey ||
+        areAthleteNamesEquivalent(candidate.blackName, res.blackName);
       if (sameWhite && sameBlack) {
         matchIdx = candidateBoardIdx;
       }
@@ -2346,7 +2350,8 @@ export function buildAthleteHash(
     athletes.find(
       (a) =>
         createAthleteSlug(a.fullName) === createAthleteSlug(identifier)
-    );
+    ) ??
+    athletes.find((a) => areAthleteNamesEquivalent(a.fullName, identifier));
   const displayName = targetAthlete?.fullName ?? stripTitleSuffix(identifier);
   const slug = createAthleteSlug(displayName);
   if (targetAthlete) {
@@ -2389,6 +2394,36 @@ const ATHLETE_SLUG_ALIASES: Record<string, string[]> = {
   'isma-yudi': ['isma-yudi', 'ismail-yudi'],
   fahrizal: ['fahrizal', 'fahrizal-tasrifin'],
   'fahrizal-tasrifin': ['fahrizal-tasrifin', 'fahrizal'],
+  'bharata-dharma-surya': ['bharata-dharma-surya', 'bharata-surya-dharma'],
+  'bharata-surya-dharma': ['bharata-surya-dharma', 'bharata-dharma-surya'],
+  'yan-fitra': ['yan-fitra', 'yan-vitra'],
+  'yan-vitra': ['yan-vitra', 'yan-fitra'],
+  'dr-zamila-asrul': ['dr-zamila-asrul', 'zamila-asrul'],
+  'zamila-asrul': ['zamila-asrul', 'dr-zamila-asrul'],
+  'dennis-liu': ['dennis-liu', 'denis-liu'],
+  'denis-liu': ['denis-liu', 'dennis-liu'],
+  'tony-chandra': ['tony-chandra', 'toni-candra'],
+  'toni-candra': ['toni-candra', 'tony-chandra'],
+  iriandi: ['iriandi', 'iryandi'],
+  iryandi: ['iryandi', 'iriandi'],
+  jepriasyah: ['jepriasyah', 'jepriansyah'],
+  jepriansyah: ['jepriansyah', 'jepriasyah'],
+  'michael-yohanes': ['michael-yohanes', 'michael-yohannes'],
+  'michael-yohannes': ['michael-yohannes', 'michael-yohanes'],
+  'rido-kurniawan': ['rido-kurniawan', 'ridho-kurniawan'],
+  'ridho-kurniawan': ['ridho-kurniawan', 'rido-kurniawan'],
+  'rizki-ritonga': ['rizki-ritonga', 'rizky-ritonga'],
+  'rizky-ritonga': ['rizky-ritonga', 'rizki-ritonga'],
+  'muhammad-fatih-alkautsar-hamonan': [
+    'muhammad-fatih-alkautsar-hamonan',
+    'muhammad-fatih-alkautsar-hamonangan',
+  ],
+  'muhammad-fatih-alkautsar-hamonangan': [
+    'muhammad-fatih-alkautsar-hamonangan',
+    'muhammad-fatih-alkautsar-hamonan',
+  ],
+  maetimbul: ['maetimbul', 'mae-timbul'],
+  'mae-timbul': ['mae-timbul', 'maetimbul'],
 };
 
 export function resolveAthleteIdentifierFromSlug(
@@ -2419,7 +2454,14 @@ export function resolveAthleteIdentifierFromSlug(
       return matchedAthlete.id;
     }
   }
-  return decoded.replace(/-/g, ' ');
+  const slugAsQuery = decoded.replace(/-/g, ' ');
+  const equivalentAthlete = athletes.find((a) =>
+    areAthleteNamesEquivalent(a.fullName, slugAsQuery)
+  );
+  if (equivalentAthlete) {
+    return equivalentAthlete.id;
+  }
+  return slugAsQuery;
 }
 
 export function parseRouteFromLocation(locationLike: {
@@ -2491,6 +2533,16 @@ const ATHLETE_NAME_ALIASES: Record<string, string> = {
   'bharata dharma surya': 'bharata surya dharma',
   'yan fitra': 'yan vitra',
   'dr. zamila asrul': 'zamila asrul',
+  'dr zamila asrul': 'zamila asrul',
+  'dennis liu': 'denis liu',
+  'tony chandra': 'toni candra',
+  iriandi: 'iryandi',
+  jepriasyah: 'jepriansyah',
+  'michael yohanes': 'michael yohannes',
+  'rido kurniawan': 'ridho kurniawan',
+  'rizki ritonga': 'rizky ritonga',
+  'muhammad fatih alkautsar hamonan': 'muhammad fatih alkautsar hamonangan',
+  maetimbul: 'mae timbul',
 };
 
 export const MASTER_PLAYER_TITLE_CODES = new Set([
@@ -2511,6 +2563,9 @@ export const MASTER_PLAYER_TITLE_CODES = new Set([
 
 const TRAILING_TITLE_PATTERN =
   /(?:,\s*(GM|IM|FM|CM|WFM|WIM|WGM|WCM|NM|MP|PM|WNM|WN|WNP|PNP|PNM|PN|IA|FA|NA|FI|FT|FST|NI|DI|AGM|AIM|AFM|ACM)\.?\s*)+$/i;
+
+const LEADING_HONORIFIC_PATTERN =
+  /^(?:kombes\s+pol\.?\s+|letkol\s+laut\s+|(?:prof|drg?|drs|dra|ir)\.?\s+)+/i;
 
 function sanitizeRawPlayerName(name: string): string {
   return String(name ?? '')
@@ -2533,6 +2588,171 @@ export function stripTitleSuffix(name: string): string {
   return sanitizeRawPlayerName(name)
     .replace(TRAILING_TITLE_PATTERN, '')
     .trim();
+}
+
+export function foldAthleteNamePhonetic(name: string): string {
+  const canonicalNorm = normalizeAthleteName(name);
+  if (!canonicalNorm || canonicalNorm === 'bye') return canonicalNorm;
+  const cleaned = canonicalNorm
+    .replace(LEADING_HONORIFIC_PATTERN, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned === 'bye') return cleaned;
+  return cleaned
+    .replace(/oe/g, 'u')
+    .replace(/dh/g, 'd')
+    .replace(/th/g, 't')
+    .replace(/ch/g, 'c')
+    .replace(/ph/g, 'f')
+    .replace(/v/g, 'f')
+    .replace(/q/g, 'k')
+    .replace(/y/g, 'i')
+    .replace(/([a-z0-9])\1+/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  const lenA = a.length;
+  const lenB = b.length;
+  if (lenA === 0) return lenB;
+  if (lenB === 0) return lenA;
+  const prev = new Array<number>(lenB + 1);
+  const curr = new Array<number>(lenB + 1);
+  for (let j = 0; j <= lenB; j += 1) prev[j] = j;
+  for (let i = 1; i <= lenA; i += 1) {
+    curr[0] = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= lenB; j += 1) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= lenB; j += 1) prev[j] = curr[j];
+  }
+  return prev[lenB];
+}
+
+export function areAthleteNamesEquivalent(
+  nameA?: string,
+  nameB?: string
+): boolean {
+  if (!nameA || !nameB) return false;
+  const normA = normalizeAthleteName(nameA);
+  const normB = normalizeAthleteName(nameB);
+  if (!normA || !normB || normA === 'bye' || normB === 'bye') return false;
+  if (normA === normB) return true;
+
+  const slugA = createAthleteSlug(nameA);
+  const slugB = createAthleteSlug(nameB);
+  if (slugA && slugA !== 'atlet' && slugB && slugB !== 'atlet') {
+    if (slugA === slugB) return true;
+    const aliasSlugsA = ATHLETE_SLUG_ALIASES[slugA];
+    if (aliasSlugsA && aliasSlugsA.includes(slugB)) return true;
+  }
+
+  const foldA = foldAthleteNamePhonetic(normA);
+  const foldB = foldAthleteNamePhonetic(normB);
+  if (!foldA || !foldB || foldA === 'bye' || foldB === 'bye') return false;
+  if (foldA.length >= 4 && foldA === foldB) return true;
+
+  const compactA = foldA.replace(/\s+/g, '');
+  const compactB = foldB.replace(/\s+/g, '');
+  if (compactA.length >= 7 && compactB.length >= 7 && compactA === compactB) {
+    return true;
+  }
+
+  const tokensA = foldA.split(' ').filter(Boolean);
+  const tokensB = foldB.split(' ').filter(Boolean);
+  if (tokensA.length !== tokensB.length || tokensA.length === 0) {
+    return false;
+  }
+
+  if (
+    tokensA.length >= 3 &&
+    tokensA.every((t) => t.length >= 3) &&
+    tokensB.every((t) => t.length >= 3)
+  ) {
+    const sortedA = [...tokensA].sort().join(' ');
+    const sortedB = [...tokensB].sort().join(' ');
+    if (sortedA === sortedB) return true;
+  }
+
+  const minFoldLen = Math.min(foldA.length, foldB.length);
+
+  if (minFoldLen >= 16 && tokensA.length >= 2) {
+    const allLeadingMatch = tokensA
+      .slice(0, -1)
+      .every((tok, idx) => tok === tokensB[idx]);
+    if (allLeadingMatch) {
+      const lastA = tokensA[tokensA.length - 1]!;
+      const lastB = tokensB[tokensB.length - 1]!;
+      if (
+        Math.min(lastA.length, lastB.length) >= 6 &&
+        (lastA.startsWith(lastB) || lastB.startsWith(lastA))
+      ) {
+        return true;
+      }
+    }
+  }
+
+  if (
+    minFoldLen >= 8 &&
+    foldA.slice(0, 3) === foldB.slice(0, 3) &&
+    Math.abs(foldA.length - foldB.length) <= 1
+  ) {
+    if (tokensA.length === 1) {
+      return levenshteinDistance(foldA, foldB) <= 1;
+    }
+    let diffCount = 0;
+    for (let i = 0; i < tokensA.length; i += 1) {
+      const ta = tokensA[i]!;
+      const tb = tokensB[i]!;
+      if (ta === tb) continue;
+      diffCount += 1;
+      if (diffCount > 1) return false;
+      if (
+        Math.min(ta.length, tb.length) < 6 ||
+        ta.slice(0, 2) !== tb.slice(0, 2) ||
+        levenshteinDistance(ta, tb) > 1
+      ) {
+        return false;
+      }
+    }
+    return diffCount === 1;
+  }
+
+  return false;
+}
+
+export function areNamesSimilarForSameTournamentSeed(
+  nameA?: string,
+  nameB?: string
+): boolean {
+  if (!nameA || !nameB) return false;
+  if (areAthleteNamesEquivalent(nameA, nameB)) return true;
+  const foldA = foldAthleteNamePhonetic(nameA);
+  const foldB = foldAthleteNamePhonetic(nameB);
+  if (!foldA || !foldB || foldA === 'bye' || foldB === 'bye') return false;
+  const tokensA = foldA.split(' ').filter((t) => t.length >= 3);
+  const tokensB = foldB.split(' ').filter((t) => t.length >= 3);
+  if (tokensA.length === tokensB.length && tokensA.length >= 2) {
+    const setB = new Set(tokensB);
+    const shared = tokensA.filter((t) => setB.has(t));
+    if (shared.length >= 2) return true;
+  }
+  if (
+    tokensA.length === 1 &&
+    tokensB.length === 1 &&
+    Math.min(foldA.length, foldB.length) >= 6 &&
+    foldA.slice(0, 2) === foldB.slice(0, 2) &&
+    levenshteinDistance(foldA, foldB) <= 2
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function extractTitleSuffix(name: string): string | undefined {
@@ -2566,7 +2786,9 @@ export function resolvePlayerMasterTitle(
   }
   const key = normalizeAthleteName(rawName);
   if (!key) return undefined;
-  const matched = athletes.find((a) => normalizeAthleteName(a.fullName) === key);
+  const matched =
+    athletes.find((a) => normalizeAthleteName(a.fullName) === key) ??
+    athletes.find((a) => areAthleteNamesEquivalent(a.fullName, rawName));
   return matched ? normalizeMasterTitleCode(matched.title) : undefined;
 }
 
@@ -2812,8 +3034,29 @@ export function syncAthletesFromTournaments(
       .map((a) => createAthleteSlug(a.fullName))
       .filter((s) => Boolean(s) && s !== 'atlet')
   );
+  const seenFolds = new Set<string>();
+  const seenCompactFolds = new Set<string>();
+  const registeredByFirstChar = new Map<string, string[]>();
+
+  const registerEquivIndex = (rawDisplayName: string) => {
+    const fold = foldAthleteNamePhonetic(rawDisplayName);
+    if (!fold || fold === 'bye') return;
+    if (fold.length >= 4) seenFolds.add(fold);
+    const compact = fold.replace(/\s+/g, '');
+    if (compact.length >= 7) seenCompactFolds.add(compact);
+    const ch = fold[0] ?? '';
+    if (ch) {
+      const bucket = registeredByFirstChar.get(ch) ?? [];
+      bucket.push(rawDisplayName);
+      registeredByFirstChar.set(ch, bucket);
+    }
+  };
+
+  athletes.forEach((a) => registerEquivIndex(a.fullName));
+
+  const excludedRawList = Array.from(excludedNames ?? []).filter(Boolean);
   const excludedSlugs = new Set<string>(
-    Array.from(excludedNames ?? [])
+    excludedRawList
       .map((n) => createAthleteSlug(n))
       .filter((s) => Boolean(s) && s !== 'atlet')
   );
@@ -2839,6 +3082,19 @@ export function syncAthletesFromTournaments(
     return 'Non-Gelar';
   };
 
+  const matchesRegisteredEquiv = (cleanDisplayName: string): boolean => {
+    const fold = foldAthleteNamePhonetic(cleanDisplayName);
+    if (!fold || fold === 'bye') return false;
+    if (fold.length >= 4 && seenFolds.has(fold)) return true;
+    const compact = fold.replace(/\s+/g, '');
+    if (compact.length >= 7 && seenCompactFolds.has(compact)) return true;
+    const bucket = registeredByFirstChar.get(fold[0] ?? '');
+    if (!bucket) return false;
+    return bucket.some((existingName) =>
+      areAthleteNamesEquivalent(cleanDisplayName, existingName)
+    );
+  };
+
   tournaments.forEach((tournament, tIdx) => {
     const trnTag = (tournament.id || `t${tIdx + 1}`)
       .replace(/^trn-/, '')
@@ -2859,10 +3115,25 @@ export function syncAthletesFromTournaments(
       const key = normalizeAthleteName(cleanDisplayName);
       const slug = createAthleteSlug(cleanDisplayName);
       if (!key || key === 'bye') return;
-      if (excludedNames?.has(key) || (slug && excludedSlugs.has(slug))) return;
-      if (seenKeys.has(key) || (slug && slug !== 'atlet' && seenSlugs.has(slug))) return;
+      if (
+        excludedNames?.has(key) ||
+        (slug && excludedSlugs.has(slug)) ||
+        excludedRawList.some((ex) =>
+          areAthleteNamesEquivalent(cleanDisplayName, ex)
+        )
+      ) {
+        return;
+      }
+      if (
+        seenKeys.has(key) ||
+        (slug && slug !== 'atlet' && seenSlugs.has(slug)) ||
+        matchesRegisteredEquiv(cleanDisplayName)
+      ) {
+        return;
+      }
       seenKeys.add(key);
       if (slug && slug !== 'atlet') seenSlugs.add(slug);
+      registerEquivIndex(cleanDisplayName);
 
       const { city, district, club } = mapClubCityToAthleteLocation(
         params.clubCityRaw
@@ -3039,44 +3310,79 @@ export function buildAthleteDetailProfile(
   const byId = athletes.find((a) => a.id === identifier);
   const identifierKey = normalizeAthleteName(identifier);
   const identifierSlug = createAthleteSlug(identifier);
+  const candidateSlugAliases = ATHLETE_SLUG_ALIASES[identifierSlug] ?? [identifierSlug];
   const registeredAthlete =
     byId ??
     athletes.find((a) => normalizeAthleteName(a.fullName) === identifierKey) ??
-    athletes.find((a) => createAthleteSlug(a.fullName) === identifierSlug);
+    athletes.find((a) => candidateSlugAliases.includes(createAthleteSlug(a.fullName))) ??
+    athletes.find((a) => areAthleteNamesEquivalent(a.fullName, identifier));
 
   let targetKey = registeredAthlete
     ? normalizeAthleteName(registeredAthlete.fullName)
     : identifierKey;
 
   if (!registeredAthlete && identifierSlug) {
+    let resolvedName: string | undefined;
     for (const tournament of tournaments) {
-      const fromInit = tournament.initialRankings?.find(
-        (ir) => createAthleteSlug(ir.name) === identifierSlug
+      const fromInit = tournament.initialRankings?.find((ir) =>
+        candidateSlugAliases.includes(createAthleteSlug(ir.name))
       );
       if (fromInit) {
-        targetKey = normalizeAthleteName(fromInit.name);
+        resolvedName = fromInit.name;
         break;
       }
-      const fromStanding = tournament.standings.find(
-        (s) => createAthleteSlug(s.name) === identifierSlug
+      const fromStanding = tournament.standings.find((s) =>
+        candidateSlugAliases.includes(createAthleteSlug(s.name))
       );
       if (fromStanding) {
-        targetKey = normalizeAthleteName(fromStanding.name);
+        resolvedName = fromStanding.name;
         break;
       }
       const fromPairing = tournament.pairings.find(
         (p) =>
-          createAthleteSlug(p.whiteName) === identifierSlug ||
-          createAthleteSlug(p.blackName) === identifierSlug
+          candidateSlugAliases.includes(createAthleteSlug(p.whiteName)) ||
+          candidateSlugAliases.includes(createAthleteSlug(p.blackName))
       );
       if (fromPairing) {
-        const matchedName =
-          createAthleteSlug(fromPairing.whiteName) === identifierSlug
-            ? fromPairing.whiteName
-            : fromPairing.blackName;
-        targetKey = normalizeAthleteName(matchedName);
+        resolvedName = candidateSlugAliases.includes(
+          createAthleteSlug(fromPairing.whiteName)
+        )
+          ? fromPairing.whiteName
+          : fromPairing.blackName;
         break;
       }
+    }
+    if (!resolvedName) {
+      for (const tournament of tournaments) {
+        const equivInit = tournament.initialRankings?.find((ir) =>
+          areAthleteNamesEquivalent(ir.name, identifier)
+        );
+        if (equivInit) {
+          resolvedName = equivInit.name;
+          break;
+        }
+        const equivStanding = tournament.standings.find((s) =>
+          areAthleteNamesEquivalent(s.name, identifier)
+        );
+        if (equivStanding) {
+          resolvedName = equivStanding.name;
+          break;
+        }
+        const equivPairing = tournament.pairings.find(
+          (p) =>
+            areAthleteNamesEquivalent(p.whiteName, identifier) ||
+            areAthleteNamesEquivalent(p.blackName, identifier)
+        );
+        if (equivPairing) {
+          resolvedName = areAthleteNamesEquivalent(equivPairing.whiteName, identifier)
+            ? equivPairing.whiteName
+            : equivPairing.blackName;
+          break;
+        }
+      }
+    }
+    if (resolvedName) {
+      targetKey = normalizeAthleteName(resolvedName);
     }
   }
 
@@ -3100,11 +3406,28 @@ export function buildAthleteDetailProfile(
   let ongoingGames = 0;
 
   const targetSlug = createAthleteSlug(registeredAthlete?.fullName ?? targetKey);
-  const matchesTargetPlayer = (candidateName?: string): boolean => {
+  const referenceNames = Array.from(
+    new Set(
+      [registeredAthlete?.fullName, fallbackDisplayName, targetKey, identifier]
+        .map((n) => stripTitleSuffix(n ?? ''))
+        .filter((n) => Boolean(n) && normalizeAthleteName(n) !== 'bye')
+    )
+  );
+  const matchesTargetPlayer = (
+    candidateName?: string,
+    extraRefs: string[] = []
+  ): boolean => {
     if (!candidateName) return false;
     if (normalizeAthleteName(candidateName) === targetKey) return true;
     if (targetSlug && targetSlug !== 'atlet') {
-      return createAthleteSlug(candidateName) === targetSlug;
+      const candidateSlug = createAthleteSlug(candidateName);
+      if (candidateSlug === targetSlug) return true;
+    }
+    if (referenceNames.some((ref) => areAthleteNamesEquivalent(candidateName, ref))) {
+      return true;
+    }
+    if (extraRefs.some((ref) => areAthleteNamesEquivalent(candidateName, ref))) {
+      return true;
     }
     return false;
   };
@@ -3131,7 +3454,10 @@ export function buildAthleteDetailProfile(
       }
     }
 
-    const standing = tournament.standings.find((s) => matchesTargetPlayer(s.name));
+    const extraInitRefs = tournamentInitMatch?.name ? [tournamentInitMatch.name] : [];
+    const standing = tournament.standings.find((s) =>
+      matchesTargetPlayer(s.name, extraInitRefs)
+    );
 
     if (standing) {
       if (!matchedStanding) {
@@ -3182,7 +3508,20 @@ export function buildAthleteDetailProfile(
       }
     });
 
+    const tournamentTargetRefs = Array.from(
+      new Set(
+        [standing?.name, tournamentInitMatch?.name].filter((n): n is string => Boolean(n))
+      )
+    );
+    const tournamentRefName = standing?.name ?? tournamentInitMatch?.name;
     const tournamentSeed = standing?.sNo ?? tournamentInitMatch?.sNo;
+    const standingAtSeed =
+      tournamentSeed !== undefined ? standingBySeed.get(tournamentSeed) : undefined;
+    const seedOwnerMatchesTarget =
+      !standingAtSeed ||
+      !tournamentRefName ||
+      areNamesSimilarForSameTournamentSeed(standingAtSeed.name, tournamentRefName);
+
     const sortedPairings = [...tournament.pairings].sort((a, b) =>
       a.round !== b.round ? a.round - b.round : a.board - b.board
     );
@@ -3190,17 +3529,31 @@ export function buildAthleteDetailProfile(
     let tournamentMatchCount = 0;
     let tournamentMatchPoints = 0;
 
+    const matchesViaSameTournamentSeed = (
+      playerName: string | undefined,
+      playerSeed: number | undefined
+    ): boolean => {
+      if (tournamentSeed === undefined || playerSeed !== tournamentSeed) {
+        return false;
+      }
+      if (!seedOwnerMatchesTarget) return false;
+      const trimmed = String(playerName ?? '').trim();
+      if (!trimmed) {
+        return Boolean(standing || !standingAtSeed);
+      }
+      return (
+        Boolean(tournamentRefName) &&
+        areNamesSimilarForSameTournamentSeed(trimmed, tournamentRefName)
+      );
+    };
+
     sortedPairings.forEach((pairing) => {
       const matchesWhite =
-        matchesTargetPlayer(pairing.whiteName) ||
-        (tournamentSeed !== undefined &&
-          !String(pairing.whiteName ?? '').trim() &&
-          pairing.whiteSeed === tournamentSeed);
+        matchesTargetPlayer(pairing.whiteName, tournamentTargetRefs) ||
+        matchesViaSameTournamentSeed(pairing.whiteName, pairing.whiteSeed);
       const matchesBlack =
-        matchesTargetPlayer(pairing.blackName) ||
-        (tournamentSeed !== undefined &&
-          !String(pairing.blackName ?? '').trim() &&
-          pairing.blackSeed === tournamentSeed);
+        matchesTargetPlayer(pairing.blackName, tournamentTargetRefs) ||
+        matchesViaSameTournamentSeed(pairing.blackName, pairing.blackSeed);
 
       if (!matchesWhite && !matchesBlack) return;
       if (seenRoundsInTournament.has(pairing.round)) return;
@@ -3248,6 +3601,11 @@ export function buildAthleteDetailProfile(
         standingByName.get(normalizeAthleteName(opponentName)) ??
         (opponentSlug && opponentSlug !== 'atlet'
           ? standingBySlug.get(opponentSlug)
+          : undefined) ??
+        (opponentName
+          ? tournament.standings.find((s) =>
+              areAthleteNamesEquivalent(s.name, opponentName)
+            )
           : undefined) ??
         (!String(opponentName ?? '').trim() && opponentSeed !== undefined
           ? standingBySeed.get(opponentSeed)

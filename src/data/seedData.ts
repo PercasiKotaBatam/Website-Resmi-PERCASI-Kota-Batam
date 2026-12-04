@@ -9,8 +9,10 @@ import type {
   Tournament,
 } from '../types/chess';
 import {
+  normalizeAthleteName,
   resolveAthleteCommitteeRole,
   sortInitialRankings,
+  stripTitleSuffix,
   syncAthletesFromTournaments,
 } from '../utils/portalLogic';
 
@@ -756,35 +758,6 @@ export const FIRDAUS_CUP_STANDINGS: StandingEntry[] = [
   { rank: 90, sNo: 72, title: 'Non-Gelar', name: 'Rahadani', club: '-', rating: '-', fed: 'INA', category: 'Senior', points: 0, pointsDisplay: '0', de: 0, buchholz: 0, bhDisplay: '0', sb: 0, ps: 0, ratingChange: 0 },
 ];
 
-const SEED_NAME_ALIASES: Record<string, string> = {
-  'ismail yudi': 'isma yudi',
-  'bharata dharma surya': 'bharata surya dharma',
-  'yan fitra': 'yan vitra',
-  'dr. zamila asrul': 'zamila asrul',
-};
-
-function normalizeSeedAthleteName(name: string): string {
-  const clean = name
-    .trim()
-    .replace(
-      /,\s*(GM|IM|FM|WFM|WIM|WGM|NM|MP|PM|WNM|WN|PNP|FA|AGM|AIM|AFM|ACM)$/i,
-      ''
-    )
-    .replace(/\s+/g, ' ')
-    .toLowerCase();
-  return SEED_NAME_ALIASES[clean] ?? clean;
-}
-
-function stripSeedTitleSuffix(name: string): string {
-  return name
-    .trim()
-    .replace(
-      /,\s*(GM|IM|FM|WFM|WIM|WGM|NM|MP|PM|WNM|WN|PNP|FA|AGM|AIM|AFM|ACM)$/i,
-      ''
-    )
-    .trim();
-}
-
 function mapClubCityToDistrictAndClub(clubCity?: string): {
   city: KepriCity;
   district: Athlete['district'];
@@ -832,21 +805,38 @@ function buildSeedAthletes(
   initialRankings: InitialRankEntry[],
   firdausInitialRankings: InitialRankEntry[]
 ): Athlete[] {
-  const seen = new Set(baseAthletes.map((a) => normalizeSeedAthleteName(a.fullName)));
+  const workingBase = baseAthletes.map((a) => ({
+    ...a,
+    ratings: { ...a.ratings },
+  }));
+  const seen = new Set(workingBase.map((a) => normalizeAthleteName(a.fullName)));
   const extras: Athlete[] = [];
 
   standings.forEach((entry, index) => {
-    const key = normalizeSeedAthleteName(entry.name);
-    if (!key || seen.has(key)) return;
+    const key = normalizeAthleteName(entry.name);
+    if (!key) return;
+    const numericRating =
+      typeof entry.rating === 'number' && Number.isFinite(entry.rating) && entry.rating > 0
+        ? entry.rating
+        : 0;
+    if (seen.has(key)) {
+      const existingBase = workingBase.find(
+        (ath) => normalizeAthleteName(ath.fullName) === key
+      );
+      if (existingBase && numericRating > 0 && existingBase.ratings.standard === 0) {
+        existingBase.ratings = {
+          standard: Math.max(existingBase.ratings.standard, numericRating),
+          rapid: Math.max(existingBase.ratings.rapid, numericRating),
+          blitz: Math.max(existingBase.ratings.blitz, numericRating),
+        };
+      }
+      return;
+    }
     seen.add(key);
 
     const rawCategory = (entry.category ?? 'Senior').trim();
     const isPutri = rawCategory === 'Putri';
     const isJunior = rawCategory === 'Junior';
-    const numericRating =
-      typeof entry.rating === 'number' && Number.isFinite(entry.rating) && entry.rating > 0
-        ? entry.rating
-        : 0;
 
     const rawClub = (entry.club ?? '-').trim();
     const district: Athlete['district'] =
@@ -868,7 +858,7 @@ function buildSeedAthletes(
 
     extras.push({
       id: `ath-fc-${String(entry.sNo ?? index + 1).padStart(3, '0')}`,
-      fullName: stripSeedTitleSuffix(entry.name),
+      fullName: stripTitleSuffix(entry.name),
       title,
       category: isPutri
         ? 'Senior Putri'
@@ -896,12 +886,12 @@ function buildSeedAthletes(
     tournamentLabel: string
   ) => {
     list.forEach((entry) => {
-      const key = normalizeSeedAthleteName(entry.name);
+      const key = normalizeAthleteName(entry.name);
       if (!key) return;
       const { city, district, club } = mapClubCityToDistrictAndClub(entry.clubCity);
       if (seen.has(key)) {
         const existing = extras.find(
-          (ath) => normalizeSeedAthleteName(ath.fullName) === key
+          (ath) => normalizeAthleteName(ath.fullName) === key
         );
         if (existing && entry.clubCity) {
           existing.city = city;
@@ -934,7 +924,7 @@ function buildSeedAthletes(
 
       extras.push({
         id: `${idPrefix}-${String(entry.sNo).padStart(3, '0')}`,
-        fullName: stripSeedTitleSuffix(entry.name),
+        fullName: stripTitleSuffix(entry.name),
         title,
         category: isPutri
           ? 'Senior Putri'
@@ -963,9 +953,9 @@ function buildSeedAthletes(
   appendFromInitialList(initialRankings, 'ath-dc', 'Darwin Cup 2026');
   appendFromInitialList(firdausInitialRankings, 'ath-fc-init', 'Firdaus Cup 2026');
 
-  return [...baseAthletes, ...extras].map((ath) => {
+  return [...workingBase, ...extras].map((ath) => {
     const role = resolveAthleteCommitteeRole(ath.fullName, ath.committeeRole);
-    const key = normalizeSeedAthleteName(ath.fullName);
+    const key = normalizeAthleteName(ath.fullName);
     const extraArbiterTitle =
       !ath.arbiterTitle && key === 'paraden pakpahan' ? 'WNM' : ath.arbiterTitle;
     if (!role && extraArbiterTitle === ath.arbiterTitle) {
@@ -1132,7 +1122,7 @@ export const FIRDAUS_CUP_INITIAL_RANKINGS: InitialRankEntry[] = [
 
 export const DARWIN_CUP_INITIAL_RANKINGS: InitialRankEntry[] = sortInitialRankings(
   FIRDAUS_CUP_INITIAL_RANKINGS.map((row) => {
-    if (normalizeSeedAthleteName(row.name) === 'tagor tambunan') {
+    if (normalizeAthleteName(row.name) === 'tagor tambunan') {
       return {
         sNo: row.sNo,
         name: 'Wahyu Rizky Pratama',

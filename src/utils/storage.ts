@@ -181,9 +181,15 @@ export function migratePortalData(data: PortalData): PortalData {
     };
 
     const pickCanonicalName = (): string => {
-      if (seedMatch?.fullName) return seedMatch.fullName;
       const pNorm = normalizeAthleteName(primary.fullName);
       const sNorm = normalizeAthleteName(secondary.fullName);
+      if (
+        seedMatch?.fullName &&
+        (primary.id !== seedMatch.id ||
+          primary.fullName.toLowerCase() === primary.fullName)
+      ) {
+        return seedMatch.fullName;
+      }
       if (pNorm === sNorm) {
         if (primary.fullName.toLowerCase() === pNorm) return primary.fullName;
         if (secondary.fullName.toLowerCase() === sNorm) return secondary.fullName;
@@ -327,7 +333,7 @@ export function migratePortalData(data: PortalData): PortalData {
 
     const preparedAthlete: Athlete = {
       ...rest,
-      fullName: canonicalNameMatch?.fullName ?? normalizedFullName,
+      fullName: normalizedFullName,
       ...(validSubCategory ? { subCategory: validSubCategory } : {}),
       ...(coachTitle ? { coachTitle } : {}),
       ...(arbiterTitle ? { arbiterTitle } : {}),

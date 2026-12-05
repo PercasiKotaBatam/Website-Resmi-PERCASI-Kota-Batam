@@ -3274,3 +3274,94 @@ test('General phonetic folding and fuzzy equivalence handle unseen future tourna
   });
 });
 
+test('Renaming seeded or alias-mapped athletes (e.g. Bharata Dharma Surya -> Bharata Surya Dharma, Denis Liu -> Dennis Liu) persists across savePortalData and migratePortalData', () => {
+  const bharataSeed = SEED_ATHLETES.find(
+    (a) => normalizeAthleteName(a.fullName) === 'bharata surya dharma'
+  );
+  assert.ok(bharataSeed);
+  assert.equal(bharataSeed.fullName, 'Bharata Dharma Surya');
+
+  const denisSeed = SEED_ATHLETES.find(
+    (a) => normalizeAthleteName(a.fullName) === 'denis liu'
+  );
+  assert.ok(denisSeed);
+
+  const hasanSeed = SEED_ATHLETES.find(
+    (a) => normalizeAthleteName(a.fullName) === 'ahmad hasan'
+  );
+  assert.ok(hasanSeed);
+
+  const editedBase: PortalData = {
+    ...SEED_PORTAL_DATA,
+    athletes: SEED_ATHLETES.map((a) => {
+      if (a.id === bharataSeed.id) return { ...a, fullName: 'Bharata Surya Dharma' };
+      if (a.id === denisSeed.id) return { ...a, fullName: 'Dennis Liu' };
+      if (a.id === hasanSeed.id) return { ...a, fullName: 'Ahmad Hasanuddin' };
+      return a;
+    }),
+  };
+
+  const propagated = applyParticipantRenamesToPortalData(editedBase, [
+    { fromName: 'Bharata Dharma Surya', toName: 'Bharata Surya Dharma' },
+    { fromName: 'Denis Liu', toName: 'Dennis Liu' },
+    { fromName: 'Ahmad Hasan', toName: 'Ahmad Hasanuddin' },
+  ]);
+  const saved = savePortalData(propagated, true);
+  const rehydrated = migratePortalData(saved);
+
+  // 1) Bharata Surya Dharma persists (no revert, no duplicate)
+  const bharataMatches = rehydrated.athletes.filter((a) =>
+    areAthleteNamesEquivalent(a.fullName, 'Bharata Surya Dharma')
+  );
+  assert.equal(bharataMatches.length, 1);
+  assert.equal(bharataMatches[0]?.id, bharataSeed.id);
+  assert.equal(bharataMatches[0]?.fullName, 'Bharata Surya Dharma');
+
+  const bharataProfile = buildAthleteDetailProfile(
+    bharataSeed.id,
+    rehydrated.athletes,
+    rehydrated.tournaments
+  );
+  assert.equal(bharataProfile.fullName, 'Bharata Surya Dharma');
+  assert.equal(bharataProfile.matches.length, 7);
+  assert.equal(bharataProfile.standingsRecords.length, 2);
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('bharata-surya-dharma', rehydrated.athletes),
+    bharataSeed.id
+  );
+  assert.equal(
+    resolveAthleteIdentifierFromSlug('bharata-dharma-surya', rehydrated.athletes),
+    bharataSeed.id
+  );
+
+  // 2) Denis Liu -> Dennis Liu & Ahmad Hasan -> Ahmad Hasanuddin also persist cleanly
+  const denisMatches = rehydrated.athletes.filter((a) => a.id === denisSeed.id);
+  assert.equal(denisMatches.length, 1);
+  assert.equal(denisMatches[0]?.fullName, 'Dennis Liu');
+
+  const hasanMatches = rehydrated.athletes.filter((a) =>
+    a.id === hasanSeed.id || normalizeAthleteName(a.fullName) === 'ahmad hasan'
+  );
+  assert.equal(hasanMatches.length, 1);
+  assert.equal(hasanMatches[0]?.fullName, 'Ahmad Hasanuddin');
+
+  // 3) Even if a legacy duplicate record merges with renamed Bharata, primary fullName stays Bharata Surya Dharma
+  const withDirtyDuplicate = migratePortalData({
+    ...rehydrated,
+    athletes: [
+      ...rehydrated.athletes,
+      {
+        ...bharataSeed,
+        id: 'ath-darwin-cup-202-ir-036',
+        fullName: 'Bharata Dharma Surya',
+      },
+    ],
+  });
+  const mergedBharata = withDirtyDuplicate.athletes.filter((a) =>
+    areAthleteNamesEquivalent(a.fullName, 'Bharata Surya Dharma')
+  );
+  assert.equal(mergedBharata.length, 1);
+  assert.equal(mergedBharata[0]?.fullName, 'Bharata Surya Dharma');
+});
+
+

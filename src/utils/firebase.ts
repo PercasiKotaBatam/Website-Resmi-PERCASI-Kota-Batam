@@ -811,8 +811,22 @@ export async function publishPortalDataToCloud(
     payload: metaDoc,
   });
 
-  await commitChunkedMutations(mutations);
+  const previousCachedUpdatedAt = readCachedCloudUpdatedAt();
   saveCachedCloudUpdatedAt(metaDoc.updatedAt);
+  try {
+    await commitChunkedMutations(mutations);
+  } catch (error) {
+    if (previousCachedUpdatedAt) {
+      saveCachedCloudUpdatedAt(previousCachedUpdatedAt);
+    } else if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(LAST_CLOUD_UPDATED_AT_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    throw error;
+  }
 }
 
 export async function bootstrapCloudIfEmpty(

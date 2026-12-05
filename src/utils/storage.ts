@@ -17,6 +17,7 @@ import {
 import type { Athlete, HomePhoto, InitialRankEntry, PortalData } from '../types/chess';
 import {
   ALL_SUBCATEGORY_OPTIONS,
+  applyKnownJuniorSdProfiles,
   areAthleteNamesEquivalent,
   CITY_OPTIONS,
   inferAthleteCity,
@@ -548,10 +549,12 @@ export function migratePortalData(data: PortalData): PortalData {
     migratedTournaments.push(darwinSeed);
   }
 
-  const syncedAthletes = syncAthletesFromTournaments(
-    mergedAthletes,
-    migratedTournaments,
-    deletedNameSet
+  const syncedAthletes = applyKnownJuniorSdProfiles(
+    syncAthletesFromTournaments(
+      mergedAthletes,
+      migratedTournaments,
+      deletedNameSet
+    )
   );
 
   const normalizedHomePhotos: HomePhoto[] | undefined = Array.isArray(data.homePhotos)

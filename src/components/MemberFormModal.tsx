@@ -24,6 +24,7 @@ import {
   calculateAthleteAge,
   getAthleteCategoryParts,
   getAthleteCity,
+  resolveJuniorKuFromAge,
 } from '../utils/portalLogic';
 import { compressImageToBase64 } from '../utils/storage';
 import { AthleteAvatar } from './AthleteAvatar';
@@ -149,10 +150,37 @@ export function MemberFormModal({
     }
   };
 
+  const syncJuniorKuIfApplicable = (
+    nextBirthDate: string,
+    nextBirthYearStr: string,
+    nextGroup: AthleteCategoryGroup = categoryGroup
+  ) => {
+    if (nextGroup !== 'Junior') return;
+    const parsedYear = nextBirthYearStr.trim()
+      ? Number.parseInt(nextBirthYearStr.trim(), 10)
+      : undefined;
+    const matchedKu = resolveJuniorKuFromAge(
+      nextBirthDate.trim() || undefined,
+      parsedYear && !Number.isNaN(parsedYear) ? parsedYear : undefined
+    );
+    if (matchedKu) {
+      setSubCategory(matchedKu);
+    }
+  };
+
   const handleCategoryGroupChange = (nextGroup: AthleteCategoryGroup) => {
     setCategoryGroup(nextGroup);
     if (nextGroup === 'Junior') {
-      if (!(JUNIOR_SUBCATEGORY_OPTIONS as string[]).includes(subCategory)) {
+      const parsedYear = birthYear.trim()
+        ? Number.parseInt(birthYear.trim(), 10)
+        : undefined;
+      const ageMatchedKu = resolveJuniorKuFromAge(
+        birthDate.trim() || undefined,
+        parsedYear && !Number.isNaN(parsedYear) ? parsedYear : undefined
+      );
+      if (ageMatchedKu) {
+        setSubCategory(ageMatchedKu);
+      } else if (!(JUNIOR_SUBCATEGORY_OPTIONS as string[]).includes(subCategory)) {
         setSubCategory('KU-18');
       }
     } else if (nextGroup === 'Veteran') {
@@ -606,9 +634,12 @@ export function MemberFormModal({
                   onChange={(e) => {
                     const val = e.target.value;
                     setBirthDate(val);
+                    let nextYear = birthYear;
                     if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
-                      setBirthYear(val.slice(0, 4));
+                      nextYear = val.slice(0, 4);
+                      setBirthYear(nextYear);
                     }
+                    syncJuniorKuIfApplicable(val, nextYear);
                   }}
                   className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-2.5 text-xs focus:border-[#0F2342] focus:outline-none sm:text-sm"
                 />
@@ -620,7 +651,11 @@ export function MemberFormModal({
                   aria-label="Tahun Lahir"
                   placeholder="Tahun"
                   value={birthYear}
-                  onChange={(e) => setBirthYear(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setBirthYear(val);
+                    syncJuniorKuIfApplicable(birthDate, val);
+                  }}
                   className="font-mono-tabular h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
                 />
               </div>

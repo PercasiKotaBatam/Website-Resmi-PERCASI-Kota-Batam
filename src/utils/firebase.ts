@@ -850,7 +850,8 @@ export async function bootstrapCloudIfEmpty(
   if (
     meta.updatedAt &&
     cachedSnapshot &&
-    cachedSnapshot.updatedAt === meta.updatedAt
+    cachedSnapshot.updatedAt === meta.updatedAt &&
+    meta.version === cachedSnapshot.version
   ) {
     return { seeded: false, cloudData: cachedSnapshot };
   }

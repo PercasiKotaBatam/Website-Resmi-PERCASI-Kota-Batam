@@ -9,6 +9,7 @@ import type {
   Tournament,
 } from '../types/chess';
 import {
+  applyKnownJuniorSdProfiles,
   normalizeAthleteName,
   resolveAthleteCommitteeRole,
   sortInitialRankings,
@@ -1342,20 +1343,22 @@ export const SEED_TOURNAMENTS: Tournament[] = [
   },
 ];
 
-export const SEED_ATHLETES: Athlete[] = syncAthletesFromTournaments(
-  buildSeedAthletes(
-    BASE_SEED_ATHLETES,
-    FIRDAUS_CUP_STANDINGS,
-    DARWIN_CUP_INITIAL_RANKINGS,
-    FIRDAUS_CUP_INITIAL_RANKINGS
-  ),
-  SEED_TOURNAMENTS
+export const SEED_ATHLETES: Athlete[] = applyKnownJuniorSdProfiles(
+  syncAthletesFromTournaments(
+    buildSeedAthletes(
+      BASE_SEED_ATHLETES,
+      FIRDAUS_CUP_STANDINGS,
+      DARWIN_CUP_INITIAL_RANKINGS,
+      FIRDAUS_CUP_INITIAL_RANKINGS
+    ),
+    SEED_TOURNAMENTS
+  )
 );
 
 export const SEED_NEWS: NewsArticle[] = [];
 
 export const SEED_PORTAL_DATA: PortalData = {
-  version: '3.2',
+  version: '3.3',
   updatedAt: '2026-11-29T06:00:00.000Z',
   athletes: SEED_ATHLETES,
   tournaments: SEED_TOURNAMENTS,

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
 import {
+  applyKnownJuniorSdProfiles,
   applyParticipantRenamesToPortalData,
   ARBITER_TITLE_OPTIONS,
   areAthleteNamesEquivalent,
@@ -39,6 +40,7 @@ import {
   getTopAthletes,
   isAthletePengurus,
   isFirestoreQuotaError,
+  JUNIOR_SD_BIRTH_DATE_RECORDS,
   JUNIOR_SUBCATEGORY_OPTIONS,
   MEMBERSHIP_TYPE_OPTIONS,
   mergePairingAndResultSheets,
@@ -58,6 +60,7 @@ import {
   pickAuthoritativePortalData,
   resolveAthleteCommitteeRole,
   resolveAthleteIdentifierFromSlug,
+  resolveJuniorKuFromAge,
   resolvePlayerMasterTitle,
   resolvePublicAssetUrl,
   sortInitialRankings,
@@ -3363,5 +3366,98 @@ test('Renaming seeded or alias-mapped athletes (e.g. Bharata Dharma Surya -> Bha
   assert.equal(mergedBharata.length, 1);
   assert.equal(mergedBharata[0]?.fullName, 'Bharata Surya Dharma');
 });
+
+test('Junior Chess Cup SD participants receive exact birth dates, Junior category, and age-matched KU across migration without overwriting future custom edits', () => {
+  const refDate = new Date(2026, 11, 5); // 2026-12-05
+
+  assert.equal(JUNIOR_SD_BIRTH_DATE_RECORDS.length, 36);
+  assert.equal(resolveJuniorKuFromAge('2022-09-06', 2022, refDate), 'KU-7');
+  assert.equal(resolveJuniorKuFromAge('2021-05-10', 2021, refDate), 'KU-7');
+  assert.equal(resolveJuniorKuFromAge('2019-03-09', 2019, refDate), 'KU-7');
+  assert.equal(resolveJuniorKuFromAge('2018-02-10', 2018, refDate), 'KU-8');
+  assert.equal(resolveJuniorKuFromAge('2017-02-23', 2017, refDate), 'KU-9');
+  assert.equal(resolveJuniorKuFromAge('2015-12-30', 2015, refDate), 'KU-10');
+  assert.equal(resolveJuniorKuFromAge('2015-12-19', 2015, refDate), 'KU-10');
+  assert.equal(resolveJuniorKuFromAge('2014-12-05', 2014, refDate), 'KU-12');
+  assert.equal(resolveJuniorKuFromAge('2015-07-21', 2015, refDate), 'KU-11');
+
+  const rawCloudAthletes: Athlete[] = JUNIOR_SD_BIRTH_DATE_RECORDS.map((spec, idx) => ({
+    id: `ath-sd-${idx + 1}`,
+    fullName: spec.fullName,
+    title: 'Non-Gelar',
+    category: 'Senior Putra',
+    gender: 'Putra',
+    club: '-',
+    city: 'Kota Batam',
+    district: 'Batam Kota',
+    ratings: { standard: 0, rapid: 0, blitz: 0 },
+    bio: 'Peserta Junior Chess Cup SD',
+    federationStatus: 'Atlet',
+    tournamentHistory: [],
+  }));
+
+  const directUpdated = applyKnownJuniorSdProfiles(rawCloudAthletes, refDate);
+  const byName = new Map(directUpdated.map((a) => [a.fullName, a]));
+
+  const expectedSamples: Array<[string, string, number, string]> = [
+    ['Abqari Fattah Alfian', '2017-02-23', 2017, 'KU-9'],
+    ['Adinath T.', '2016-05-21', 2016, 'KU-10'],
+    ['Alexander Putra Sihaloho', '2015-09-05', 2015, 'KU-11'],
+    ['Ardian Dhimas Satria', '2015-07-21', 2015, 'KU-11'],
+    ['Aslam Attaya Bilal', '2015-12-30', 2015, 'KU-10'],
+    ['Charisma Mahadoa Doloksaribu', '2016-05-17', 2016, 'KU-10'],
+    ['Fayyadh Aldan Khairi', '2014-12-05', 2014, 'KU-12'],
+    ['Gibran Alkahfi Hidayat', '2018-02-10', 2018, 'KU-8'],
+    ['Jayvel Maxmikkel The', '2022-09-06', 2022, 'KU-7'],
+    ['Jonas Maxmikkel The', '2021-05-10', 2021, 'KU-7'],
+    ['Kevin Franska Hidayat', '2019-03-09', 2019, 'KU-7'],
+    ['Muhammad Fatih Alkautsar Hamonangan', '2014-07-19', 2014, 'KU-12'],
+    ['Nabil Achmad Attaya', '2016-10-27', 2016, 'KU-10'],
+    ['Rafaell Reagan Chiang', '2015-12-19', 2015, 'KU-10'],
+    ['Rayyan Al-Fatih Ishak', '2019-07-04', 2019, 'KU-7'],
+    ['Therry Wisely Rynn', '2015-01-21', 2015, 'KU-11'],
+  ];
+
+  for (const [name, expectedBirthDate, expectedYear, expectedKu] of expectedSamples) {
+    const ath = byName.get(name);
+    assert.ok(ath, `Missing ${name}`);
+    assert.equal(ath.category, 'Junior');
+    assert.equal(ath.birthDate, expectedBirthDate);
+    assert.equal(ath.birthYear, expectedYear);
+    assert.equal(ath.subCategory, expectedKu);
+  }
+
+  // Migrating an un-updated local/cloud snapshot populates all 36 participants automatically
+  const migrated = migratePortalData({
+    ...SEED_PORTAL_DATA,
+    version: '3.2',
+    athletes: rawCloudAthletes,
+  });
+  for (const spec of JUNIOR_SD_BIRTH_DATE_RECORDS) {
+    const ath = migrated.athletes.find(
+      (a) => normalizeAthleteName(a.fullName) === normalizeAthleteName(spec.fullName)
+    );
+    assert.ok(ath, `Missing migrated ${spec.fullName}`);
+    assert.equal(ath.category, 'Junior');
+    assert.equal(ath.birthDate, spec.birthDate);
+    assert.equal(ath.birthYear, spec.birthYear);
+    assert.equal(ath.subCategory, resolveJuniorKuFromAge(spec.birthDate, spec.birthYear));
+  }
+
+  // Future manual edit by admin to a different birthDate is preserved across migratePortalData
+  const customEdited = migrated.athletes.map((a) =>
+    a.fullName === 'David Ranof'
+      ? { ...a, birthDate: '2014-11-20', birthYear: 2014, subCategory: 'KU-13' as const }
+      : a
+  );
+  const reMigrated = migratePortalData({
+    ...migrated,
+    athletes: customEdited,
+  });
+  const david = reMigrated.athletes.find((a) => a.fullName === 'David Ranof');
+  assert.equal(david?.birthDate, '2014-11-20');
+  assert.equal(david?.subCategory, 'KU-13');
+});
+
 
 

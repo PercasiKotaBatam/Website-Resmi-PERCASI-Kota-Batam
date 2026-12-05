@@ -251,8 +251,13 @@ export default function App() {
         setSyncErrorMessage(err.message);
       },
       {
-        hasLocalCache: () =>
-          Boolean(readLocalPortalSnapshot().data?.athletes?.length),
+        hasLocalCache: () => {
+          const local = readLocalPortalSnapshot();
+          return Boolean(
+            local.data?.athletes?.length &&
+              local.data.version === SEED_PORTAL_DATA.version
+          );
+        },
         onCacheConfirmed: (cloudUpdatedAt) => {
           const { data: localData, localEdited } = readLocalPortalSnapshot();
           if (
@@ -302,6 +307,8 @@ export default function App() {
                 const localMs = localSnapshot
                   ? Date.parse(localSnapshot.updatedAt) || 0
                   : 0;
+                const needsCloudUpgradePublish =
+                  cloudData.version !== migratedCloud.version;
 
                 if (localEdited && localSnapshot && localMs > cloudMs) {
                   const localMigrated = migratePortalData(localSnapshot);
@@ -309,6 +316,16 @@ export default function App() {
                   cloudSnapshotRef.current = localMigrated;
                   savePortalData(localMigrated, false);
                   setPortalData(localMigrated);
+                } else if (needsCloudUpgradePublish) {
+                  const upgradedForCloud = savePortalData(
+                    migratedCloud,
+                    true,
+                    cloudData.updatedAt
+                  );
+                  await publishPortalDataToCloud(upgradedForCloud, cloudData, user);
+                  cloudSnapshotRef.current = upgradedForCloud;
+                  savePortalData(upgradedForCloud, false);
+                  setPortalData(upgradedForCloud);
                 } else {
                   savePortalData(migratedCloud, false);
                   setPortalData(migratedCloud);

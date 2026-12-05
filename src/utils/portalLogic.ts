@@ -4065,4 +4065,113 @@ export function isFirestoreQuotaError(error: unknown): boolean {
   );
 }
 
+export function resolveJuniorKuFromAge(
+  birthDate?: string,
+  birthYear?: number,
+  referenceDate: Date = new Date()
+): JuniorSubCategory | undefined {
+  const age = calculateAthleteAge(birthDate, birthYear, referenceDate);
+  if (age === null) return undefined;
+  const clamped = Math.max(7, Math.min(20, age));
+  return `KU-${clamped}` as JuniorSubCategory;
+}
+
+export interface JuniorSdBirthDateSpec {
+  fullName: string;
+  birthDate: string;
+  birthYear: number;
+}
+
+export const JUNIOR_SD_BIRTH_DATE_RECORDS: readonly JuniorSdBirthDateSpec[] = [
+  { fullName: 'Abqari Fattah Alfian', birthDate: '2017-02-23', birthYear: 2017 },
+  { fullName: 'Adinath T.', birthDate: '2016-05-21', birthYear: 2016 },
+  { fullName: 'Alexander Putra Sihaloho', birthDate: '2015-09-05', birthYear: 2015 },
+  { fullName: 'Alfian Rizky Putra', birthDate: '2014-08-30', birthYear: 2014 },
+  { fullName: 'Ardian Dhimas Satria', birthDate: '2015-07-21', birthYear: 2015 },
+  { fullName: 'Arfan Adhyastha Prabowo', birthDate: '2014-11-30', birthYear: 2014 },
+  { fullName: 'Arsya Virdianta Sitepu', birthDate: '2016-02-06', birthYear: 2016 },
+  { fullName: 'Aslam Attaya Bilal', birthDate: '2015-12-30', birthYear: 2015 },
+  { fullName: 'Avinesh Vinu Anandharekha', birthDate: '2014-10-24', birthYear: 2014 },
+  { fullName: 'Brely Yan Lim', birthDate: '2017-04-09', birthYear: 2017 },
+  { fullName: 'Charisma Mahadoa Doloksaribu', birthDate: '2016-05-17', birthYear: 2016 },
+  { fullName: 'David Ranof', birthDate: '2014-11-19', birthYear: 2014 },
+  { fullName: 'Fauzan Akbar Rashidi', birthDate: '2017-09-23', birthYear: 2017 },
+  { fullName: 'Fayyadh Aldan Khairi', birthDate: '2014-12-05', birthYear: 2014 },
+  { fullName: 'Finley Yoo', birthDate: '2016-01-09', birthYear: 2016 },
+  { fullName: 'Gibran Alkahfi Hidayat', birthDate: '2018-02-10', birthYear: 2018 },
+  { fullName: 'Hanindityo Josi', birthDate: '2015-07-24', birthYear: 2015 },
+  { fullName: 'Harrell Jaya Prakarsa Simanungkalit', birthDate: '2015-08-15', birthYear: 2015 },
+  { fullName: 'Ibrahim Hanif Marpaung', birthDate: '2016-09-09', birthYear: 2016 },
+  { fullName: 'Jayvel Maxmikkel The', birthDate: '2022-09-06', birthYear: 2022 },
+  { fullName: 'Jonas Maxmikkel The', birthDate: '2021-05-10', birthYear: 2021 },
+  { fullName: 'Ken Jordan Lim', birthDate: '2017-08-02', birthYear: 2017 },
+  { fullName: 'Kenzie Arthur Arrasyid', birthDate: '2015-01-18', birthYear: 2015 },
+  { fullName: 'Kevin Franska Hidayat', birthDate: '2019-03-09', birthYear: 2019 },
+  { fullName: 'Mario Sitohang', birthDate: '2016-08-02', birthYear: 2016 },
+  { fullName: 'Muhammad Alfarizi', birthDate: '2014-06-19', birthYear: 2014 },
+  { fullName: 'Muhammad Fatih Alkautsar Hamonangan', birthDate: '2014-07-19', birthYear: 2014 },
+  { fullName: 'Muhammad Ziyad Ahsan', birthDate: '2014-08-12', birthYear: 2014 },
+  { fullName: 'Nabil Achmad Attaya', birthDate: '2016-10-27', birthYear: 2016 },
+  { fullName: 'Pradyun Adith Guru', birthDate: '2017-02-17', birthYear: 2017 },
+  { fullName: 'Rafaell Reagan Chiang', birthDate: '2015-12-19', birthYear: 2015 },
+  { fullName: 'Rayyan Al-Fatih Ishak', birthDate: '2019-07-04', birthYear: 2019 },
+  { fullName: 'Reagan Langit Pardede', birthDate: '2016-07-26', birthYear: 2016 },
+  { fullName: 'Shivnand Gouripuram', birthDate: '2016-05-06', birthYear: 2016 },
+  { fullName: 'Sulthan Nazhirul Asrofi', birthDate: '2015-03-04', birthYear: 2015 },
+  { fullName: 'Therry Wisely Rynn', birthDate: '2015-01-21', birthYear: 2015 },
+];
+
+const JUNIOR_SD_BIRTH_DATE_BY_NAME = new Map<string, JuniorSdBirthDateSpec>(
+  JUNIOR_SD_BIRTH_DATE_RECORDS.map((spec) => [
+    normalizeAthleteName(spec.fullName),
+    spec,
+  ])
+);
+
+export function applyKnownJuniorSdProfiles(
+  athletes: Athlete[],
+  referenceDate: Date = new Date()
+): Athlete[] {
+  return athletes.map((athlete) => {
+    const key = normalizeAthleteName(athlete.fullName);
+    const spec =
+      JUNIOR_SD_BIRTH_DATE_BY_NAME.get(key) ??
+      JUNIOR_SD_BIRTH_DATE_RECORDS.find((entry) =>
+        areAthleteNamesEquivalent(athlete.fullName, entry.fullName)
+      );
+    if (!spec) {
+      return athlete;
+    }
+
+    const hasDifferentCustomBirthDate =
+      Boolean(athlete.birthDate) && athlete.birthDate !== spec.birthDate;
+    if (hasDifferentCustomBirthDate) {
+      return athlete;
+    }
+
+    const alreadyComplete =
+      athlete.birthDate === spec.birthDate &&
+      athlete.birthYear === spec.birthYear &&
+      athlete.category === 'Junior' &&
+      Boolean(athlete.subCategory);
+    if (alreadyComplete) {
+      return athlete;
+    }
+
+    const resolvedKu = resolveJuniorKuFromAge(
+      spec.birthDate,
+      spec.birthYear,
+      referenceDate
+    );
+    return {
+      ...athlete,
+      birthDate: spec.birthDate,
+      birthYear: spec.birthYear,
+      category: 'Junior',
+      ...(resolvedKu ? { subCategory: resolvedKu } : {}),
+    };
+  });
+}
+
+
 

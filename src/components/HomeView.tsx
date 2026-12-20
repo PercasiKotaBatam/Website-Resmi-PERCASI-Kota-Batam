@@ -30,6 +30,7 @@ import {
   getAthleteCity,
   getTopAthletes,
   resolveAthleteCommitteeRole,
+  sanitizeSafeUrl,
   sortTournamentsByDateDesc,
 } from '../utils/portalLogic';
 import { compressHomePhotoToBase64 } from '../utils/storage';
@@ -59,7 +60,8 @@ const DEFAULT_HERO_CAPTION = 'Arena Pertandingan Resmi Pengkot PERCASI Kota Bata
 const DEFAULT_HERO_SENTINEL = '__default_hero__';
 
 function resolveHomePhotoSrc(imageUrl: string): string {
-  return imageUrl === DEFAULT_HERO_SENTINEL ? heroOfficialPhoto : imageUrl;
+  if (imageUrl === DEFAULT_HERO_SENTINEL) return heroOfficialPhoto;
+  return sanitizeSafeUrl(imageUrl, { allowDataImage: true, allowSentinel: false }) || heroOfficialPhoto;
 }
 
 export function HomeView({
@@ -951,7 +953,7 @@ export function HomeView({
                 >
                   <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
                     <img
-                      src={item.imageUrl}
+                      src={sanitizeSafeUrl(item.imageUrl, { allowDataImage: true, allowSentinel: true })}
                       alt={item.title}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"

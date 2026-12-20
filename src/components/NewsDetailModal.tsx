@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import type { NewsArticle } from '../types/chess';
+import { sanitizeSafeUrl } from '../utils/portalLogic';
 
 interface NewsDetailModalProps {
   article: NewsArticle | null;
@@ -60,7 +61,7 @@ export function NewsDetailModal({ article, onClose }: NewsDetailModalProps) {
 
           <div className="mt-5 aspect-[16/10] w-full overflow-hidden rounded-md border border-slate-200 bg-slate-100">
             <img
-              src={article.imageUrl}
+              src={sanitizeSafeUrl(article.imageUrl, { allowDataImage: true, allowSentinel: true })}
               alt={article.title}
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"

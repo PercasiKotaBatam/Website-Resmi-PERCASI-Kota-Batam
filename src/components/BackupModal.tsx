@@ -1,14 +1,19 @@
 import { Download, RotateCcw, Upload, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PortalData } from '../types/chess';
-import { validatePortalBackup } from '../utils/portalLogic';
+import { MAX_BACKUP_JSON_BYTES, validatePortalBackup } from '../utils/portalLogic';
 import { downloadTextFile } from '../utils/storage';
+
+export interface RestoreResult {
+  ok: boolean;
+  error?: string;
+}
 
 interface BackupModalProps {
   isOpen: boolean;
   portalData: PortalData;
   onClose: () => void;
-  onRestoreData: (data: PortalData) => void;
+  onRestoreData: (data: PortalData) => Promise<RestoreResult> | RestoreResult;
   onResetToSeed: () => void;
 }
 
@@ -19,14 +24,20 @@ export function BackupModal({
   onRestoreData,
   onResetToSeed,
 }: BackupModalProps) {
-  const [statusMessage, setStatusMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [statusTitle, setStatusTitle] = useState('');
+  const [statusDetail, setStatusDetail] = useState('');
+  const [errorTitle, setErrorTitle] = useState('');
+  const [errorDetail, setErrorDetail] = useState('');
+  const [isRestoring, setIsRestoring] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
-    setStatusMessage('');
-    setErrorMessage('');
+    setStatusTitle('');
+    setStatusDetail('');
+    setErrorTitle('');
+    setErrorDetail('');
+    setIsRestoring(false);
     setConfirmReset(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -44,8 +55,10 @@ export function BackupModal({
       JSON.stringify(portalData, null, 2),
       'application/json;charset=utf-8'
     );
-    setErrorMessage('');
-    setStatusMessage('Berkas backup JSON berhasil diunduh.');
+    setErrorTitle('');
+    setErrorDetail('');
+    setStatusTitle('Berkas backup JSON berhasil diunduh.');
+    setStatusDetail('');
   };
 
   const handleExportPortalDataJson = () => {
@@ -54,38 +67,86 @@ export function BackupModal({
       JSON.stringify(portalData, null, 2),
       'application/json;charset=utf-8'
     );
-    setErrorMessage('');
-    setStatusMessage(
-      'Berkas portal-data.json berhasil diunduh. Simpan di folder public/data/ sebelum push ke GitHub jika mengedit dari mode statis.'
+    setErrorTitle('');
+    setErrorDetail('');
+    setStatusTitle('Berkas portal-data.json berhasil diunduh.');
+    setStatusDetail(
+      'Simpan di folder public/data/ sebelum push ke GitHub jika mengedit dari mode statis.'
     );
   };
 
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
     if (!file) return;
-    setErrorMessage('');
-    setStatusMessage('');
 
-    const text = await file.text();
-    const validation = validatePortalBackup(text);
-    if (!validation.valid || !validation.data) {
-      setErrorMessage(
-        validation.error ?? 'Berkas backup JSON tidak valid.'
+    setErrorTitle('');
+    setErrorDetail('');
+    setStatusTitle('');
+    setStatusDetail('');
+    setIsRestoring(true);
+
+    try {
+      const lowerName = file.name.toLowerCase();
+      if (!lowerName.endsWith('.json') && file.type !== 'application/json') {
+        setErrorTitle('Pemulihan database gagal');
+        setErrorDetail('Berkas harus berformat .json yang valid.');
+        return;
+      }
+
+      if (file.size === 0) {
+        setErrorTitle('Pemulihan database gagal');
+        setErrorDetail('Berkas JSON kosong.');
+        return;
+      }
+
+      if (file.size > MAX_BACKUP_JSON_BYTES) {
+        setErrorTitle('Pemulihan database gagal');
+        setErrorDetail('Ukuran berkas backup melebihi batas aman 15 MB.');
+        return;
+      }
+
+      const text = await file.text();
+      const validation = validatePortalBackup(text);
+      if (!validation.valid || !validation.data) {
+        setErrorTitle('Pemulihan database gagal');
+        setErrorDetail(validation.error ?? 'Berkas backup JSON tidak valid.');
+        return;
+      }
+
+      const result = await onRestoreData(validation.data);
+      if (!result.ok) {
+        setErrorTitle('Pemulihan database gagal');
+        setErrorDetail(
+          result.error ?? 'Terjadi kendala saat menyimpan data hasil pemulihan.'
+        );
+        return;
+      }
+
+      setStatusTitle('Pemulihan database berhasil');
+      setStatusDetail(
+        `${validation.data.athletes.length} atlet, ${validation.data.tournaments.length} turnamen, dan ${validation.data.news.length} berita telah dipulihkan.`
       );
-      return;
+    } catch (err) {
+      setErrorTitle('Pemulihan database gagal');
+      setErrorDetail(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Berkas JSON tidak dapat dibaca atau terjadi kesalahan sistem.'
+      );
+    } finally {
+      setIsRestoring(false);
+      inputEl.value = '';
     }
-
-    onRestoreData(validation.data);
-    setStatusMessage(
-      `Berhasil memulihkan ${validation.data.athletes.length} atlet, ${validation.data.tournaments.length} turnamen, dan ${validation.data.news.length} berita.`
-    );
   };
 
   const handleReset = () => {
     onResetToSeed();
     setConfirmReset(false);
-    setErrorMessage('');
-    setStatusMessage('Data portal berhasil dikembalikan ke data awal resmi.');
+    setErrorTitle('');
+    setErrorDetail('');
+    setStatusTitle('Data portal berhasil dikembalikan ke data awal resmi.');
+    setStatusDetail('');
   };
 
   return (
@@ -126,21 +187,29 @@ export function BackupModal({
             </p>
           </div>
 
-          {statusMessage && (
+          {statusTitle && (
             <div
               role="status"
-              className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900"
+              data-testid="restore-status-message"
+              className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs"
             >
-              {statusMessage}
+              <p className="text-sm font-bold text-emerald-700">{statusTitle}</p>
+              {statusDetail && (
+                <p className="mt-0.5 font-medium text-emerald-800">{statusDetail}</p>
+              )}
             </div>
           )}
 
-          {errorMessage && (
+          {errorTitle && (
             <div
               role="alert"
-              className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-[#B91C1C]"
+              data-testid="restore-error-message"
+              className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs"
             >
-              {errorMessage}
+              <p className="text-sm font-bold text-red-700">{errorTitle}</p>
+              {errorDetail && (
+                <p className="mt-0.5 font-medium text-red-700">{errorDetail}</p>
+              )}
             </div>
           )}
 
@@ -165,15 +234,24 @@ export function BackupModal({
 
             <label
               htmlFor="restore-json-input"
-              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-[#0F2342] bg-white px-4 text-xs font-bold text-[#0F2342] hover:bg-slate-50"
+              className={`flex h-11 w-full items-center justify-center gap-2 rounded-md border border-[#0F2342] bg-white px-4 text-xs font-bold text-[#0F2342] ${
+                isRestoring
+                  ? 'cursor-not-allowed opacity-60'
+                  : 'cursor-pointer hover:bg-slate-50'
+              }`}
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
-              <span>Import / Restore dari Berkas JSON</span>
+              <span>
+                {isRestoring
+                  ? 'Memulihkan database...'
+                  : 'Import / Restore dari Berkas JSON'}
+              </span>
             </label>
             <input
               id="restore-json-input"
               type="file"
               accept=".json,application/json"
+              disabled={isRestoring}
               onChange={handleImportJson}
               className="sr-only"
             />

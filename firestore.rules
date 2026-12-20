@@ -35,6 +35,14 @@ service cloud.firestore {
       );
     }
 
+    function isSafeImageUrl(url) {
+      return url is string && (
+        url == '' ||
+        url == '__default_hero__' ||
+        url.matches('^(https?://[^\\s]+|data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+|/[^/].*)$')
+      );
+    }
+
     // Validation Blueprints
     function isValidPortalMeta(data, metaId) {
       return isValidId(metaId)
@@ -83,7 +91,7 @@ service cloud.firestore {
         && data.club is string && data.club.size() >= 1 && data.club.size() <= 160
         && (!('city' in data) || (data.city is string && data.city.size() >= 1 && data.city.size() <= 64))
         && data.district is string && data.district.size() >= 1 && data.district.size() <= 64
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 350000))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 350000 && isSafeImageUrl(data.photoUrl)))
         && isValidRatingsMap(data.ratings)
         && data.bio is string && data.bio.size() <= 2000
         && data.federationStatus in ['Atlet', 'Pengurus', 'Aktif', 'Pembinaan Daerah']
@@ -135,7 +143,7 @@ service cloud.firestore {
         && data.author is string && data.author.size() >= 1 && data.author.size() <= 160
         && data.excerpt is string && data.excerpt.size() <= 600
         && data.content is list && data.content.size() <= 100 && (data.content.size() == 0 || data.content[0] is string)
-        && data.imageUrl is string && data.imageUrl.size() <= 350000
+        && data.imageUrl is string && data.imageUrl.size() <= 350000 && isSafeImageUrl(data.imageUrl)
         && (!('featured' in data) || data.featured is bool);
     }
 
@@ -155,7 +163,7 @@ service cloud.firestore {
         && data.keys().hasAll(['id', 'imageUrl', 'caption', 'order', 'createdAt'])
         && data.keys().hasOnly(['id', 'imageUrl', 'caption', 'order', 'createdAt'])
         && data.id is string && data.id == photoId && isValidId(data.id)
-        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 350000
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 350000 && isSafeImageUrl(data.imageUrl)
         && data.caption is string && data.caption.size() <= 240
         && data.order is number && data.order >= 0 && data.order <= 1000
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;

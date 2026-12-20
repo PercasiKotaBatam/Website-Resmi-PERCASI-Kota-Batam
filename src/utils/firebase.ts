@@ -32,7 +32,7 @@ import type {
   PortalData,
   Tournament,
 } from '../types/chess';
-import { isFirestoreQuotaError } from './portalLogic';
+import { isFirestoreQuotaError, sanitizeSafeUrl } from './portalLogic';
 
 export { isFirestoreQuotaError };
 
@@ -104,6 +104,7 @@ function stripUndefinedDeep<T>(value: T): T {
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     Object.entries(value as Record<string, unknown>).forEach(([k, v]) => {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
       if (v !== undefined) {
         out[k] = stripUndefinedDeep(v);
       }
@@ -235,8 +236,9 @@ export function sanitizeAthleteForFirestore(athlete: Athlete): Athlete {
   if (rest.city && rest.city.trim()) {
     sanitized.city = rest.city.trim().slice(0, 64) as Athlete['city'];
   }
-  if (rest.photoUrl && rest.photoUrl.length <= 350000) {
-    sanitized.photoUrl = rest.photoUrl;
+  const safePhoto = sanitizeSafeUrl(rest.photoUrl, { allowDataImage: true, allowSentinel: false });
+  if (safePhoto && safePhoto.length <= 350000) {
+    sanitized.photoUrl = safePhoto;
   }
   if (rest.committeeRole && rest.committeeRole.trim()) {
     sanitized.committeeRole = rest.committeeRole.trim().slice(0, 160);
@@ -294,7 +296,7 @@ export function sanitizeNewsForFirestore(article: NewsArticle): NewsArticle {
     content: Array.isArray(article.content)
       ? article.content.map((c) => String(c)).slice(0, 100)
       : [],
-    imageUrl: (article.imageUrl ?? '').slice(0, 350000),
+    imageUrl: sanitizeSafeUrl(article.imageUrl, { allowDataImage: true, allowSentinel: true }).slice(0, 350000),
   };
   if (typeof article.featured === 'boolean') {
     sanitized.featured = article.featured;
@@ -306,7 +308,7 @@ export function sanitizeHomePhotoForFirestore(photo: HomePhoto): HomePhoto {
   const cleanId = sanitizeDocId(photo.id, 'hp');
   const sanitized: HomePhoto = {
     id: cleanId,
-    imageUrl: (photo.imageUrl ?? '').slice(0, 350000),
+    imageUrl: sanitizeSafeUrl(photo.imageUrl, { allowDataImage: true, allowSentinel: true }).slice(0, 350000),
     caption: (photo.caption ?? '').trim().slice(0, 240),
     order: Math.min(1000, Math.max(0, Number(photo.order) || 0)),
     createdAt: (photo.createdAt || new Date().toISOString()).trim().slice(0, 64),

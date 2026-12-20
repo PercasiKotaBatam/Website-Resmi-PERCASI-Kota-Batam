@@ -14,6 +14,7 @@ import type {
   KepriCity,
   MemberDirectoryTab,
   NavSection,
+  NewsArticle,
   PortalData,
   RatingCategory,
   RoundPairing,
@@ -949,6 +950,12 @@ export function parseStandingsExcelBuffer(
         errors: ['Berkas Excel kosong atau berukuran 0 byte.'],
       };
     }
+    if (bytes.byteLength > MAX_EXCEL_FILE_BYTES) {
+      return {
+        standings: [],
+        errors: ['Ukuran berkas Excel melebihi batas aman 10 MB.'],
+      };
+    }
 
     const workbook = XLSX.read(bytes, { type: 'array' });
     if (workbook.SheetNames.length === 0) {
@@ -1347,6 +1354,13 @@ export function parsePairingsExcelBuffer(
         errors: ['Berkas Excel pairing kosong atau berukuran 0 byte.'],
       };
     }
+    if (bytes.byteLength > MAX_EXCEL_FILE_BYTES) {
+      return {
+        pairings: [],
+        detectedRounds: [],
+        errors: ['Ukuran berkas Excel pairing melebihi batas aman 10 MB.'],
+      };
+    }
 
     const workbook = XLSX.read(bytes, { type: 'array' });
     if (workbook.SheetNames.length === 0) {
@@ -1623,6 +1637,19 @@ export function parseThreeSheetTournamentExcelBuffer(
         standings: [],
         missingSheets: ['Pairing Babak', 'Hasil Babak', 'Klasemen Akhir'],
         errors: ['Berkas Excel kosong atau berukuran 0 byte.'],
+      };
+    }
+    if (bytes.byteLength > MAX_EXCEL_FILE_BYTES) {
+      return {
+        sheetNames: [],
+        matchedSheets: {},
+        pairingCount: 0,
+        hasilCount: 0,
+        pairings: [],
+        detectedRounds: [],
+        standings: [],
+        missingSheets: ['Pairing Babak', 'Hasil Babak', 'Klasemen Akhir'],
+        errors: ['Ukuran berkas Excel melebihi batas aman 10 MB.'],
       };
     }
 
@@ -2072,6 +2099,13 @@ export function parseInitialRankingsExcelBuffer(
         errors: ['Berkas Excel peringkat awal kosong atau berukuran 0 byte.'],
       };
     }
+    if (bytes.byteLength > MAX_EXCEL_FILE_BYTES) {
+      return {
+        entries: [],
+        usesDualRating: false,
+        errors: ['Ukuran berkas Excel peringkat awal melebihi batas aman 10 MB.'],
+      };
+    }
 
     const workbook = XLSX.read(bytes, { type: 'array' });
     if (workbook.SheetNames.length === 0) {
@@ -2131,6 +2165,61 @@ export function generateSampleInitialRankingsExcelBytes(
   return new Uint8Array(out);
 }
 
+export const MAX_EXCEL_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_BACKUP_JSON_BYTES = 15 * 1024 * 1024;
+
+const DANGEROUS_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_HERO_SENTINEL = '__default_hero__';
+
+/**
+ * Validates URLs for safe rendering in <img src> and <a href> attributes.
+ * Blocks javascript:, vbscript:, data:text/html, and data:image/svg+xml payloads.
+ */
+export function sanitizeSafeUrl(
+  rawUrl: string | undefined,
+  options: { allowDataImage?: boolean; allowSentinel?: boolean } = {}
+): string {
+  const { allowDataImage = true, allowSentinel = true } = options;
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (allowSentinel && trimmed === SAFE_HERO_SENTINEL) return trimmed;
+  if (allowDataImage && SAFE_DATA_IMAGE_REGEX.test(trimmed)) return trimmed;
+  // Allow single-slash relative paths and same-page hash links (reject protocol-relative //)
+  if ((trimmed.startsWith('/') && !trimmed.startsWith('//')) || trimmed.startsWith('#')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+/**
+ * Recursively strips prototype-pollution keys (__proto__, constructor, prototype)
+ * from parsed JSON structures.
+ */
+export function stripDangerousObjectKeys<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripDangerousObjectKeys(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (DANGEROUS_OBJECT_KEYS.has(key)) continue;
+      out[key] = stripDangerousObjectKeys(val);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export interface BackupValidationResult {
   valid: boolean;
   data?: PortalData;
@@ -2139,11 +2228,17 @@ export interface BackupValidationResult {
 
 export function validatePortalBackup(jsonText: string): BackupValidationResult {
   try {
-    const parsed: unknown = JSON.parse(jsonText);
-    if (typeof parsed !== 'object' || parsed === null) {
+    if (typeof jsonText !== 'string' || jsonText.length === 0) {
+      return { valid: false, error: 'Berkas backup kosong atau tidak valid.' };
+    }
+    if (jsonText.length > MAX_BACKUP_JSON_BYTES) {
+      return { valid: false, error: 'Ukuran berkas backup melebihi batas aman 15 MB.' };
+    }
+    const rawParsed: unknown = JSON.parse(jsonText);
+    if (typeof rawParsed !== 'object' || rawParsed === null || Array.isArray(rawParsed)) {
       return { valid: false, error: 'Berkas backup harus berupa objek JSON yang valid.' };
     }
-    const candidate = parsed as Partial<PortalData>;
+    const candidate = stripDangerousObjectKeys(rawParsed) as Partial<PortalData>;
     if (
       !Array.isArray(candidate.athletes) ||
       !Array.isArray(candidate.tournaments) ||
@@ -2154,29 +2249,61 @@ export function validatePortalBackup(jsonText: string): BackupValidationResult {
         error: 'Struktur backup tidak lengkap: wajib memiliki daftar athletes, tournaments, dan news.',
       };
     }
+    if (
+      candidate.athletes.length > 10000 ||
+      candidate.tournaments.length > 2000 ||
+      candidate.news.length > 2000
+    ) {
+      return {
+        valid: false,
+        error: 'Jumlah data dalam berkas backup melebihi batas maksimum yang diizinkan.',
+      };
+    }
+    const validAthletes = candidate.athletes
+      .filter((a): a is Athlete => Boolean(a && typeof a === 'object' && !Array.isArray(a) && typeof a.id === 'string' && typeof a.fullName === 'string'))
+      .map((a) => {
+        if (!a.photoUrl) return a;
+        const safePhoto = sanitizeSafeUrl(a.photoUrl, { allowDataImage: true, allowSentinel: false });
+        return safePhoto ? { ...a, photoUrl: safePhoto } : { ...a, photoUrl: undefined };
+      });
+    const validTournaments = candidate.tournaments.filter(
+      (t): t is Tournament => Boolean(t && typeof t === 'object' && !Array.isArray(t) && typeof t.id === 'string' && typeof t.name === 'string')
+    );
+    const validNews = candidate.news
+      .filter((n): n is NewsArticle => Boolean(n && typeof n === 'object' && !Array.isArray(n) && typeof n.id === 'string' && typeof n.title === 'string'))
+      .map((n) => ({
+        ...n,
+        imageUrl: sanitizeSafeUrl(n.imageUrl, { allowDataImage: true, allowSentinel: true }),
+      }));
     const validHomePhotos = Array.isArray(candidate.homePhotos)
-      ? candidate.homePhotos.filter(
-          (p): p is NonNullable<PortalData['homePhotos']>[number] =>
-            Boolean(p && typeof p === 'object' && typeof p.id === 'string' && typeof p.imageUrl === 'string')
-        )
+      ? candidate.homePhotos
+          .filter(
+            (p): p is NonNullable<PortalData['homePhotos']>[number] =>
+              Boolean(p && typeof p === 'object' && !Array.isArray(p) && typeof p.id === 'string' && typeof p.imageUrl === 'string')
+          )
+          .map((p) => ({
+            ...p,
+            imageUrl: sanitizeSafeUrl(p.imageUrl, { allowDataImage: true, allowSentinel: true }),
+          }))
+          .filter((p) => p.imageUrl.length > 0)
       : undefined;
     const validDeletedIds = Array.isArray(candidate.deletedAthleteIds)
-      ? candidate.deletedAthleteIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      ? candidate.deletedAthleteIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 2000)
       : undefined;
     const validDeletedNames = Array.isArray(candidate.deletedAthleteNames)
-      ? candidate.deletedAthleteNames.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      ? candidate.deletedAthleteNames.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 2000)
       : undefined;
     return {
       valid: true,
       data: {
-        version: typeof candidate.version === 'string' ? candidate.version : '1.0',
+        version: typeof candidate.version === 'string' ? candidate.version.slice(0, 20) : '1.0',
         updatedAt:
           typeof candidate.updatedAt === 'string'
-            ? candidate.updatedAt
+            ? candidate.updatedAt.slice(0, 64)
             : new Date().toISOString(),
-        athletes: candidate.athletes,
-        tournaments: candidate.tournaments,
-        news: candidate.news,
+        athletes: validAthletes,
+        tournaments: validTournaments,
+        news: validNews,
         ...(validHomePhotos ? { homePhotos: validHomePhotos } : {}),
         ...(validDeletedIds && validDeletedIds.length > 0 ? { deletedAthleteIds: validDeletedIds } : {}),
         ...(validDeletedNames && validDeletedNames.length > 0 ? { deletedAthleteNames: validDeletedNames } : {}),

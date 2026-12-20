@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import type { NewsArticle, NewsCategory } from '../types/chess';
+import { sanitizeSafeUrl } from '../utils/portalLogic';
 
 interface NewsViewProps {
   news: NewsArticle[];
@@ -82,7 +83,7 @@ export function NewsView({ news, onSelectNews }: NewsViewProps) {
             >
               <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
                 <img
-                  src={item.imageUrl}
+                  src={sanitizeSafeUrl(item.imageUrl, { allowDataImage: true, allowSentinel: true })}
                   alt={item.title}
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"

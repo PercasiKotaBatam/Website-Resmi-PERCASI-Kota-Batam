@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getInitials } from '../utils/portalLogic';
+import { getInitials, sanitizeSafeUrl } from '../utils/portalLogic';
 
 interface AthleteAvatarProps {
   name: string;
@@ -22,14 +22,15 @@ export function AthleteAvatar({
 }: AthleteAvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const initials = getInitials(name);
+  const safePhotoUrl = sanitizeSafeUrl(photoUrl, { allowDataImage: true, allowSentinel: false });
 
-  if (photoUrl && !imgFailed) {
+  if (safePhotoUrl && !imgFailed) {
     return (
       <div
         className={`relative shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100 ${SIZE_CLASSES[size]} ${className}`}
       >
         <img
-          src={photoUrl}
+          src={safePhotoUrl}
           alt={`Foto resmi atlet catur ${name}`}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}

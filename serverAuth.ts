@@ -82,8 +82,9 @@ function writeStoredCredential(
 ): void {
   if (!filePath) return;
   try {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const tempFile = `${filePath}.tmp`;
+    const dir = path.dirname(filePath);
+    fs.mkdirSync(dir, { recursive: true });
+    const tempFile = path.resolve(dir, `.admin-auth.${crypto.randomUUID()}.tmp`);
     fs.writeFileSync(tempFile, JSON.stringify(credential, null, 2), {
       encoding: 'utf8',
       mode: 0o600,
@@ -302,6 +303,16 @@ export function createAdminAuthService(
     const token = authHeader.slice('Bearer '.length).trim();
     const payload = parseAndVerifyToken(token);
     if (payload) {
+      if (revokedTokens.size >= 5000) {
+        const now = Date.now();
+        for (const [tokenId, exp] of revokedTokens.entries()) {
+          if (exp <= now) revokedTokens.delete(tokenId);
+        }
+        if (revokedTokens.size >= 5000) {
+          const oldest = revokedTokens.keys().next().value;
+          if (oldest !== undefined) revokedTokens.delete(oldest);
+        }
+      }
       revokedTokens.set(payload.jti, payload.exp);
     }
   };

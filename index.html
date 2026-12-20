@@ -21,13 +21,28 @@
         if (window.__percasiPortalMounted) return;
         var root = document.getElementById('root');
         if (!root || root.childElementCount > 0) return;
-        root.innerHTML =
-          '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:sans-serif;background:#f8fafc;color:#0f172a">' +
-          '<div style="max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:24px;text-align:center">' +
-          '<h1 style="margin:0;font-size:18px;font-weight:800;color:#0F2342">Portal PERCASI Kota Batam</h1>' +
-          '<p style="margin:10px 0 0;font-size:14px;color:#475569">Halaman gagal dimuat sempurna. Silakan muat ulang atau bersihkan cache peramban.</p>' +
-          '<button type="button" onclick="window.location.reload()" style="margin-top:16px;padding:10px 16px;border:0;border-radius:6px;background:#0F2342;color:#fff;font-size:12px;font-weight:700;cursor:pointer">Muat Ulang</button>' +
-          '</div></div>';
+        var wrap = document.createElement('div');
+        wrap.setAttribute('style', 'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:sans-serif;background:#f8fafc;color:#0f172a');
+        var card = document.createElement('div');
+        card.setAttribute('style', 'max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:24px;text-align:center');
+        var title = document.createElement('h1');
+        title.setAttribute('style', 'margin:0;font-size:18px;font-weight:800;color:#0F2342');
+        title.textContent = 'Portal PERCASI Kota Batam';
+        var msg = document.createElement('p');
+        msg.setAttribute('style', 'margin:10px 0 0;font-size:14px;color:#475569');
+        msg.textContent = 'Halaman gagal dimuat sempurna. Silakan muat ulang atau bersihkan cache peramban.';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('style', 'margin-top:16px;padding:10px 16px;border:0;border-radius:6px;background:#0F2342;color:#fff;font-size:12px;font-weight:700;cursor:pointer');
+        btn.textContent = 'Muat Ulang';
+        btn.addEventListener('click', function () {
+          window.location.reload();
+        });
+        card.appendChild(title);
+        card.appendChild(msg);
+        card.appendChild(btn);
+        wrap.appendChild(card);
+        root.appendChild(wrap);
       }
       window.addEventListener(
         'error',

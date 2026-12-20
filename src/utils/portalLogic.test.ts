@@ -45,6 +45,7 @@ import {
   isFirestoreQuotaError,
   JUNIOR_SD_BIRTH_DATE_RECORDS,
   JUNIOR_SUBCATEGORY_OPTIONS,
+  MAX_EXCEL_FILE_BYTES,
   MEMBER_DIRECTORY_TABS,
   MEMBERSHIP_TYPE_OPTIONS,
   mergePairingAndResultSheets,
@@ -60,6 +61,8 @@ import {
   parseStandingsExcelBuffer,
   parseStandingsJson,
   parseThreeSheetTournamentExcelBuffer,
+  sanitizeSafeUrl,
+  stripDangerousObjectKeys,
   parseTournamentDateTimestamp,
   pickAuthoritativePortalData,
   resolveAthleteCommitteeRole,
@@ -2049,7 +2052,7 @@ test('validatePortalBackup and migratePortalData preserve and sort homePhotos', 
 
   const validation = validatePortalBackup(backupPayload);
   assert.equal(validation.valid, true);
-  assert.equal(validation.data?.homePhotos?.length, 3);
+  assert.equal(validation.data?.homePhotos?.length, 2);
 
   const migrated = migratePortalData(validation.data!);
   assert.equal(migrated.homePhotos?.length, 2);
@@ -3713,5 +3716,70 @@ test('WO and BYE results are separated in pairing metadata, athlete profile stat
     filterAthleteMatchRecords(profile.matches, { category: 'BYE' }).map((m) => m.round).sort(),
     [5, 6]
   );
+});
+
+test('Security hardening: sanitizeSafeUrl, prototype-pollution stripping, backup validation, and Excel size limits', () => {
+  // 1) Safe URL validation blocks script-capable schemes and keeps valid image/web URLs
+  assert.equal(sanitizeSafeUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeSafeUrl('JAVASCRIPT:void(0)'), '');
+  assert.equal(sanitizeSafeUrl('vbscript:msgbox(1)'), '');
+  assert.equal(sanitizeSafeUrl('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(sanitizeSafeUrl('data:image/svg+xml;base64,PHN2Zy8+'), '');
+  assert.equal(sanitizeSafeUrl('//evil.example/a.png'), '');
+  assert.equal(sanitizeSafeUrl('https://example.com/photo.jpg'), 'https://example.com/photo.jpg');
+  assert.equal(sanitizeSafeUrl('http://example.com/photo.png'), 'http://example.com/photo.png');
+  assert.equal(sanitizeSafeUrl('/assets/photo.jpg'), '/assets/photo.jpg');
+  assert.equal(sanitizeSafeUrl('__default_hero__'), '__default_hero__');
+  const validBase64 = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+  assert.equal(sanitizeSafeUrl(validBase64), validBase64);
+
+  // 2) Prototype-pollution keys are stripped from parsed JSON objects
+  const polluted = JSON.parse('{"ok":1,"__proto__":{"polluted":true},"nested":{"constructor":{"prototype":{"bad":1}},"safe":"yes"}}');
+  const cleaned = stripDangerousObjectKeys(polluted) as Record<string, unknown>;
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleaned, '__proto__'), false);
+  const nested = cleaned.nested as Record<string, unknown>;
+  assert.equal(nested.safe, 'yes');
+  assert.equal(Object.prototype.hasOwnProperty.call(nested, 'constructor'), false);
+
+  // 3) validatePortalBackup rejects arrays, strips malicious imageUrl/photoUrl and dangerous keys
+  assert.equal(validatePortalBackup('[]').valid, false);
+  assert.equal(validatePortalBackup('').valid, false);
+  const trickyBackup = validatePortalBackup(
+    JSON.stringify({
+      version: '1.0',
+      athletes: [
+        { id: 'a1', fullName: 'Aman', photoUrl: 'javascript:alert(1)' },
+        { id: 'a2', fullName: 'Gambar Valid', photoUrl: validBase64 },
+      ],
+      tournaments: [{ id: 't1', name: 'Turnamen Aman' }],
+      news: [{ id: 'n1', title: 'Berita', imageUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }],
+      homePhotos: [
+        { id: 'h1', imageUrl: 'javascript:evil()' },
+        { id: 'h2', imageUrl: 'https://example.com/hero.jpg' },
+      ],
+    })
+  );
+  assert.equal(trickyBackup.valid, true);
+  assert.equal(trickyBackup.data?.athletes[0]?.photoUrl, undefined);
+  assert.equal(trickyBackup.data?.athletes[1]?.photoUrl, validBase64);
+  assert.equal(trickyBackup.data?.news[0]?.imageUrl, '');
+  assert.deepEqual(
+    trickyBackup.data?.homePhotos?.map((p) => p.id),
+    ['h2']
+  );
+
+  // 4) Excel parsers reject oversized files (>10 MB) cleanly before calling XLSX.read
+  const oversized = new Uint8Array(MAX_EXCEL_FILE_BYTES + 1);
+  const standingsRes = parseStandingsExcelBuffer(oversized);
+  assert.equal(standingsRes.standings.length, 0);
+  assert.ok(standingsRes.errors.some((e) => e.includes('10 MB')));
+  const pairingsRes = parsePairingsExcelBuffer(oversized);
+  assert.equal(pairingsRes.pairings.length, 0);
+  assert.ok(pairingsRes.errors.some((e) => e.includes('10 MB')));
+  const threeSheetRes = parseThreeSheetTournamentExcelBuffer(oversized);
+  assert.ok(threeSheetRes.errors.some((e) => e.includes('10 MB')));
+  const initRes = parseInitialRankingsExcelBuffer(oversized);
+  assert.ok(initRes.errors.some((e) => e.includes('10 MB')));
 });
 

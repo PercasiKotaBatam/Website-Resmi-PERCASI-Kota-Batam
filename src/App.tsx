@@ -929,8 +929,59 @@ export default function App() {
     pushBrowserHash('#turnamen');
   };
 
-  const handleRestoreData = (restored: PortalData) => {
-    commitPortalChange(migratePortalData(restored));
+  const handleRestoreData = async (
+    restored: PortalData
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const migrated = migratePortalData(restored);
+      const saved = savePortalData(
+        migrated,
+        true,
+        cloudSnapshotRef.current?.updatedAt
+      );
+      setPortalData(saved);
+
+      if (firebaseAdminUser) {
+        setSyncErrorMessage('');
+        setSyncStatus('cloud-syncing');
+        try {
+          await publishPortalDataToCloud(saved, cloudSnapshotRef.current, firebaseAdminUser);
+          cloudSnapshotRef.current = saved;
+          savePortalData(saved, false);
+          setSyncStatus('cloud-synced');
+          return { ok: true };
+        } catch (err) {
+          const message = formatCloudSyncError(err);
+          setSyncErrorMessage(message);
+          setSyncStatus('cloud-error');
+          return { ok: false, error: message };
+        }
+      }
+
+      if (adminToken && !isStaticAdminToken(adminToken) && !adminToken.startsWith('firebase:')) {
+        setSyncStatus('syncing');
+        const res = await syncPortalDataToServer(saved, adminToken);
+        setSyncStatus(res.ok ? 'synced' : 'local-only');
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: res.error || 'Gagal menyimpan hasil pemulihan ke server.',
+          };
+        }
+        return { ok: true };
+      }
+
+      setSyncStatus('local-only');
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Gagal memproses berkas backup JSON.',
+      };
+    }
   };
 
   const handleResetSeed = () => {

@@ -37,9 +37,11 @@ import {
   getAthleteCity,
   getAthleteMatchFilterOptions,
   getInitials,
+  getPairingResultMeta,
   getPlayerDisplayParts,
   getTopAthletes,
   isAthletePengurus,
+  isByeParticipantName,
   isFirestoreQuotaError,
   JUNIOR_SD_BIRTH_DATE_RECORDS,
   JUNIOR_SUBCATEGORY_OPTIONS,
@@ -2620,14 +2622,29 @@ test('Unicode en-dash/em-dash pairing results sum existing & newly uploaded tour
     'Riwayat Pertandingan per Babak must include newly uploaded tournament matches'
   );
 
-  // William Tristan Christian had 1 Bye (WO) and 1 played match in SMP
+  // William Tristan Christian had 1 Bye (tanpa lawan) and 1 played match in SMP
   const williamBefore = buildAthleteDetailProfile('William Tristan Christian', SEED_ATHLETES, SEED_TOURNAMENTS);
   const williamAfter = buildAthleteDetailProfile('William Tristan Christian', SEED_ATHLETES, withSmp);
   assert.equal(williamAfter.totalStats.games, williamBefore.totalStats.games + 1);
-  assert.equal(williamAfter.walkoverStats.wins, williamBefore.walkoverStats.wins + 1);
+  assert.equal(williamAfter.walkoverStats.wins, williamBefore.walkoverStats.wins);
+  assert.equal(williamAfter.walkoverStats.total, williamBefore.walkoverStats.total);
+  assert.equal(williamAfter.byeStats.wins, williamBefore.byeStats.wins + 1);
+  assert.equal(williamAfter.byeStats.total, williamBefore.byeStats.total + 1);
+  assert.equal(
+    williamAfter.scheduledGames,
+    williamAfter.totalStats.games + williamAfter.walkoverStats.total + williamAfter.byeStats.total
+  );
   assert.equal(
     williamAfter.matches.filter((m) => m.tournamentId === 'trn-smp-test').length,
     2
+  );
+  assert.equal(
+    filterAthleteMatchRecords(williamAfter.matches, { tournamentId: 'trn-smp-test', category: 'BYE' }).length,
+    1
+  );
+  assert.equal(
+    filterAthleteMatchRecords(williamAfter.matches, { tournamentId: 'trn-smp-test', category: 'WO' }).length,
+    0
   );
 
   // 3) 3-sheet Excel upload with en-dash results & City/Subdistrict initial rankings parses and syncs without duplicating existing athletes
@@ -3547,3 +3564,154 @@ test('filterAthletes supports Pelatih/Wasit directory tabs and Putra/Putri gende
     ['m1', 'm2', 'm4']
   );
 });
+
+test('WO and BYE results are separated in pairing metadata, athlete profile stats, and match filters', () => {
+  // 1) isByeParticipantName helper
+  assert.equal(isByeParticipantName('Bye'), true);
+  assert.equal(isByeParticipantName('BYE'), true);
+  assert.equal(isByeParticipantName('bye (unpaired)'), true);
+  assert.equal(isByeParticipantName('Not paired'), true);
+  assert.equal(isByeParticipantName('unpaired'), true);
+  assert.equal(isByeParticipantName('Free win'), true);
+  assert.equal(isByeParticipantName('Budi Santoso'), false);
+  assert.equal(isByeParticipantName(''), false);
+
+  // 2) getPairingResultMeta helper
+  assert.equal(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Budi', result: '1 - 0' }).kind,
+    'played'
+  );
+  assert.deepEqual(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Budi', result: '1F - 0F' }),
+    {
+      kind: 'wo',
+      shortLabel: 'Menang WO',
+      detailLabel: 'Putih Menang WO · Hitam Kalah WO',
+      winnerSide: 'Putih',
+    }
+  );
+  assert.deepEqual(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Budi', result: '0F - 1F' }),
+    {
+      kind: 'wo',
+      shortLabel: 'Menang WO',
+      detailLabel: 'Hitam Menang WO · Putih Kalah WO',
+      winnerSide: 'Hitam',
+    }
+  );
+  assert.deepEqual(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Budi', result: '0F - 0F' }),
+    {
+      kind: 'wo',
+      shortLabel: 'Kalah WO (Ganda)',
+      detailLabel: 'Kedua Pemain Kalah WO',
+      winnerSide: 'DoubleForfeit',
+    }
+  );
+  assert.equal(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Budi', result: '+ - -' }).winnerSide,
+    'Putih'
+  );
+  assert.deepEqual(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Bye', result: '1 - 0' }),
+    {
+      kind: 'bye',
+      shortLabel: 'Menang BYE',
+      detailLabel: 'BYE · Tanpa Lawan',
+      winnerSide: 'Putih',
+    }
+  );
+  assert.deepEqual(
+    getPairingResultMeta({ whiteName: 'BYE', blackName: 'Andi', result: '0 - 1' }),
+    {
+      kind: 'bye',
+      shortLabel: 'Menang BYE',
+      detailLabel: 'BYE · Tanpa Lawan',
+      winnerSide: 'Hitam',
+    }
+  );
+  assert.equal(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Not paired', result: '½ - ½' }).kind,
+    'bye'
+  );
+  assert.equal(
+    getPairingResultMeta({ whiteName: 'Andi', blackName: 'Budi', result: '*' }).kind,
+    'ongoing'
+  );
+
+  // 3) buildAthleteDetailProfile & filterAthleteMatchRecords separate played, WO, and BYE
+  const syntheticAthlete: Athlete = {
+    ...SAMPLE_ATHLETES[0]!,
+    id: 'ath-wo-bye-test',
+    fullName: 'Atlet Uji WO BYE',
+  };
+  const syntheticTournament: Tournament = {
+    id: 'trn-wo-bye-test',
+    name: 'Turnamen Uji WO BYE',
+    status: 'Selesai',
+    startDate: '10 Des 2026',
+    endDate: '10 Des 2026',
+    venue: 'Batam',
+    timeControlCategory: 'Catur Cepat',
+    timeControlDetail: '15 menit',
+    rounds: 6,
+    chiefArbiter: 'Wasit',
+    organizer: 'PERCASI',
+    participantsCount: 4,
+    description: '',
+    standings: [],
+    pairings: [
+      // Round 1: played win (White)
+      { round: 1, board: 1, whiteName: 'Atlet Uji WO BYE', blackName: 'Lawan Satu', result: '1 - 0' },
+      // Round 2: played loss (Black)
+      { round: 2, board: 1, whiteName: 'Lawan Dua', blackName: 'Atlet Uji WO BYE', result: '1 - 0' },
+      // Round 3: WO win (White)
+      { round: 3, board: 1, whiteName: 'Atlet Uji WO BYE', blackName: 'Lawan Tiga', result: '1F - 0F' },
+      // Round 4: WO loss (Black)
+      { round: 4, board: 1, whiteName: 'Lawan Empat', blackName: 'Atlet Uji WO BYE', result: '1F - 0F' },
+      // Round 5: BYE win (White)
+      { round: 5, board: 2, whiteName: 'Atlet Uji WO BYE', blackName: 'Bye', result: '1 - 0' },
+      // Round 6: BYE other / half-point bye (Black)
+      { round: 6, board: 2, whiteName: 'Not paired', blackName: 'Atlet Uji WO BYE', result: '½ - ½' },
+    ],
+  };
+
+  const profile = buildAthleteDetailProfile('Atlet Uji WO BYE', [syntheticAthlete], [syntheticTournament]);
+  assert.equal(profile.totalStats.games, 2);
+  assert.equal(profile.totalStats.wins, 1);
+  assert.equal(profile.totalStats.losses, 1);
+
+  assert.deepEqual(profile.walkoverStats, {
+    total: 2,
+    wins: 1,
+    losses: 1,
+    whiteWins: 1,
+    blackWins: 0,
+    whiteLosses: 0,
+    blackLosses: 1,
+  });
+
+  assert.deepEqual(profile.byeStats, {
+    total: 2,
+    wins: 1,
+    whiteWins: 1,
+    blackWins: 0,
+    other: 1,
+  });
+
+  assert.equal(profile.scheduledGames, 6);
+
+  assert.deepEqual(
+    filterAthleteMatchRecords(profile.matches, { category: 'Dimainkan' }).map((m) => m.round).sort(),
+    [1, 2]
+  );
+  assert.deepEqual(
+    filterAthleteMatchRecords(profile.matches, { category: 'WO' }).map((m) => m.round).sort(),
+    [3, 4]
+  );
+  assert.deepEqual(
+    filterAthleteMatchRecords(profile.matches, { category: 'BYE' }).map((m) => m.round).sort(),
+    [5, 6]
+  );
+});
+

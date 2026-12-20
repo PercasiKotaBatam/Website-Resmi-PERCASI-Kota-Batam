@@ -2223,6 +2223,7 @@ export interface AthleteMatchRecord {
   result: string;
   outcome: MatchOutcome;
   isForfeit: boolean;
+  isBye: boolean;
 }
 
 export interface AthleteTournamentStandingSummary {
@@ -2248,6 +2249,14 @@ export interface WalkoverBreakdownStats {
   whiteLosses: number;
   blackWins: number;
   blackLosses: number;
+}
+
+export interface ByeBreakdownStats {
+  total: number;
+  wins: number;
+  whiteWins: number;
+  blackWins: number;
+  other: number;
 }
 
 export interface AthleteDetailProfile {
@@ -2277,6 +2286,7 @@ export interface AthleteDetailProfile {
   whiteStats: ColorWdlStats;
   blackStats: ColorWdlStats;
   walkoverStats: WalkoverBreakdownStats;
+  byeStats: ByeBreakdownStats;
   scheduledGames: number;
   ongoingGames: number;
   matches: AthleteMatchRecord[];
@@ -3307,6 +3317,129 @@ export function evaluatePairingOutcome(
   return { outcome: 'Berlangsung', isForfeit };
 }
 
+export function isByeParticipantName(name?: string): boolean {
+  const norm = normalizeAthleteName(name ?? '');
+  if (!norm) return false;
+  return (
+    norm === 'bye' ||
+    norm === 'not paired' ||
+    norm === 'unpaired' ||
+    norm === 'free point' ||
+    norm === 'free win' ||
+    /^bye\b/.test(norm)
+  );
+}
+
+export type PairingDisplayKind = 'played' | 'wo' | 'bye' | 'ongoing';
+
+export interface PairingResultMeta {
+  kind: PairingDisplayKind;
+  shortLabel: string;
+  detailLabel?: string;
+  winnerSide?: 'Putih' | 'Hitam' | 'DoubleForfeit' | 'Draw';
+}
+
+export function getPairingResultMeta(
+  pairing: Pick<RoundPairing, 'whiteName' | 'blackName' | 'result'>
+): PairingResultMeta {
+  const rawResult = String(pairing.result ?? '').trim();
+  const whiteIsBye = isByeParticipantName(pairing.whiteName);
+  const blackIsBye = isByeParticipantName(pairing.blackName);
+  const resultUpper = rawResult.toUpperCase();
+  const resultHasBye = resultUpper.includes('BYE');
+
+  const whiteEval = evaluatePairingOutcome(rawResult, 'Putih');
+  if (whiteIsBye || blackIsBye || resultHasBye) {
+    if (whiteEval.outcome === 'Berlangsung') {
+      return {
+        kind: 'bye',
+        shortLabel: 'BYE',
+        detailLabel: 'Menang BYE',
+        winnerSide: blackIsBye ? 'Putih' : whiteIsBye ? 'Hitam' : undefined,
+      };
+    }
+    const winnerSide: 'Putih' | 'Hitam' | undefined =
+      blackIsBye && !whiteIsBye
+        ? 'Putih'
+        : whiteIsBye && !blackIsBye
+          ? 'Hitam'
+          : undefined;
+    const isWin =
+      (winnerSide === 'Putih' && whiteEval.outcome === 'Menang') ||
+      (winnerSide === 'Hitam' && whiteEval.outcome === 'Kalah');
+    return {
+      kind: 'bye',
+      shortLabel: isWin ? 'Menang BYE' : 'BYE',
+      detailLabel: isWin ? 'BYE · Tanpa Lawan' : 'BYE',
+      winnerSide,
+    };
+  }
+
+  if (whiteEval.outcome === 'Berlangsung') {
+    return {
+      kind: 'ongoing',
+      shortLabel: 'Berlangsung',
+    };
+  }
+
+  if (whiteEval.isForfeit) {
+    if (whiteEval.outcome === 'Menang') {
+      return {
+        kind: 'wo',
+        shortLabel: 'Menang WO',
+        detailLabel: 'Putih Menang WO · Hitam Kalah WO',
+        winnerSide: 'Putih',
+      };
+    }
+    if (whiteEval.outcome === 'Kalah') {
+      const normalized = rawResult
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')
+        .replace(/[\u2010-\u2015\u2212]/g, '-')
+        .replace(/:/g, '-')
+        .replace(/\s+/g, '')
+        .toUpperCase();
+      const isDoubleForfeit =
+        normalized === '0F-0F' ||
+        normalized === '0F-0' ||
+        normalized === '0-0F' ||
+        normalized === '0-0' ||
+        normalized === '---' ||
+        normalized === '--' ||
+        normalized === 'F-F';
+      if (isDoubleForfeit) {
+        return {
+          kind: 'wo',
+          shortLabel: 'Kalah WO (Ganda)',
+          detailLabel: 'Kedua Pemain Kalah WO',
+          winnerSide: 'DoubleForfeit',
+        };
+      }
+      return {
+        kind: 'wo',
+        shortLabel: 'Menang WO',
+        detailLabel: 'Hitam Menang WO · Putih Kalah WO',
+        winnerSide: 'Hitam',
+      };
+    }
+    return {
+      kind: 'wo',
+      shortLabel: 'WO',
+      detailLabel: 'Tidak Dimainkan (WO)',
+    };
+  }
+
+  return {
+    kind: 'played',
+    shortLabel: rawResult || '-',
+    winnerSide:
+      whiteEval.outcome === 'Menang'
+        ? 'Putih'
+        : whiteEval.outcome === 'Kalah'
+          ? 'Hitam'
+          : 'Draw',
+  };
+}
+
 function finalizeColorStats(
   wins: number,
   draws: number,
@@ -3426,6 +3559,9 @@ export function buildAthleteDetailProfile(
   let whiteWoLosses = 0;
   let blackWoWins = 0;
   let blackWoLosses = 0;
+  let whiteByeWins = 0;
+  let blackByeWins = 0;
+  let byeOther = 0;
   let ongoingGames = 0;
 
   const targetSlug = createAthleteSlug(registeredAthlete?.fullName ?? targetKey);
@@ -3597,10 +3733,19 @@ export function buildAthleteDetailProfile(
       }
 
       const opponentName = matchesWhite ? pairing.blackName : pairing.whiteName;
-      const isByeOpponent = normalizeAthleteName(opponentName) === 'bye';
-      const isForfeit = parsedIsForfeit || isByeOpponent;
+      const isBye =
+        isByeParticipantName(opponentName) ||
+        String(pairing.result ?? '').toUpperCase().includes('BYE');
+      const isForfeit = !isBye && parsedIsForfeit;
 
-      if (isForfeit) {
+      if (isBye) {
+        if (outcome === 'Menang') {
+          if (color === 'Putih') whiteByeWins += 1;
+          else blackByeWins += 1;
+        } else {
+          byeOther += 1;
+        }
+      } else if (isForfeit) {
         if (color === 'Putih') {
           if (outcome === 'Menang') whiteWoWins += 1;
           else whiteWoLosses += 1;
@@ -3665,6 +3810,7 @@ export function buildAthleteDetailProfile(
         result: pairing.result,
         outcome,
         isForfeit,
+        isBye,
       });
     });
 
@@ -3723,6 +3869,14 @@ export function buildAthleteDetailProfile(
     whiteLosses: whiteWoLosses,
     blackWins: blackWoWins,
     blackLosses: blackWoLosses,
+  };
+  const byeWins = whiteByeWins + blackByeWins;
+  const byeStats: ByeBreakdownStats = {
+    total: byeWins + byeOther,
+    wins: byeWins,
+    whiteWins: whiteByeWins,
+    blackWins: blackByeWins,
+    other: byeOther,
   };
 
   const resolvedCity = registeredAthlete
@@ -3784,7 +3938,8 @@ export function buildAthleteDetailProfile(
     whiteStats,
     blackStats,
     walkoverStats,
-    scheduledGames: totalStats.games + walkoverStats.total,
+    byeStats,
+    scheduledGames: totalStats.games + walkoverStats.total + byeStats.total,
     ongoingGames,
     matches,
     standingsRecords,
@@ -3795,6 +3950,7 @@ export type AthleteMatchCategoryFilter =
   | 'Semua'
   | 'Dimainkan'
   | 'WO'
+  | 'BYE'
   | 'Putih'
   | 'Hitam';
 
@@ -3849,10 +4005,13 @@ export function filterAthleteMatchRecords(
     if (round !== 'all' && m.round !== round) {
       return false;
     }
-    if (category === 'Dimainkan' && m.isForfeit) {
+    if (category === 'Dimainkan' && (m.isForfeit || m.isBye)) {
       return false;
     }
-    if (category === 'WO' && !m.isForfeit) {
+    if (category === 'WO' && (!m.isForfeit || m.isBye)) {
+      return false;
+    }
+    if (category === 'BYE' && !m.isBye) {
       return false;
     }
     if ((category === 'Putih' || category === 'Hitam') && m.color !== category) {

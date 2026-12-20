@@ -225,11 +225,19 @@ export function AthleteDetailView({
   );
 
   const playedMatchesCount = useMemo(
-    () => matchesInScopedRoundAndTournament.filter((m) => !m.isForfeit).length,
+    () =>
+      matchesInScopedRoundAndTournament.filter((m) => !m.isForfeit && !m.isBye)
+        .length,
     [matchesInScopedRoundAndTournament]
   );
   const woMatchesCount = useMemo(
-    () => matchesInScopedRoundAndTournament.filter((m) => m.isForfeit).length,
+    () =>
+      matchesInScopedRoundAndTournament.filter((m) => m.isForfeit && !m.isBye)
+        .length,
+    [matchesInScopedRoundAndTournament]
+  );
+  const byeMatchesCount = useMemo(
+    () => matchesInScopedRoundAndTournament.filter((m) => m.isBye).length,
     [matchesInScopedRoundAndTournament]
   );
   const whiteMatchesCount = useMemo(
@@ -574,7 +582,7 @@ export function AthleteDetailView({
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             Menghitung partai yang benar-benar dimainkan sebagai buah Putih maupun
-            Hitam (partai Walkout / Forfeit dipisahkan pada panel tersendiri).
+            Hitam (kemenangan/kekalahan WO dan kemenangan BYE dipisahkan pada panel tersendiri).
           </p>
         </div>
 
@@ -595,7 +603,7 @@ export function AthleteDetailView({
             </p>
             <p className="font-mono-tabular mt-1 text-xs text-slate-500">
               Putih {profile.whiteStats.games} · Hitam {profile.blackStats.games}
-              {profile.walkoverStats.total > 0
+              {profile.walkoverStats.total > 0 || profile.byeStats.total > 0
                 ? ` · ${profile.scheduledGames} terjadwal`
                 : ''}
             </p>
@@ -762,66 +770,139 @@ export function AthleteDetailView({
           </div>
         </div>
 
-        {/* Separated Walkout / Forfeit (WO) Stats */}
-        <div
-          data-testid="walkover-stats-card"
-          className="rounded-lg border border-amber-200 bg-amber-50/40 p-5"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#0F2342]">
-                Partai Tidak Dimainkan (Walkout / Forfeit)
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-600">
-                Kemenangan atau kekalahan tanpa pertandingan (WO / 1F - 0F / 0F - 1F / 0F - 0F)
-                dipisahkan dari statistik game yang dimainkan di atas.
-              </p>
-            </div>
-            <p className="font-mono-tabular text-xs font-semibold text-slate-600">
-              Dimainkan {profile.totalStats.games} · Tidak Dimainkan {profile.walkoverStats.total} · Total Pairing {profile.scheduledGames}
-            </p>
+        {/* Separated Walkout / Forfeit (WO) and BYE Stats */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+            <span>Rincian Partai Tanpa Pertandingan (WO &amp; BYE Dipisah)</span>
+            <span className="font-mono-tabular">
+              Dimainkan {profile.totalStats.games} · WO {profile.walkoverStats.total} · BYE {profile.byeStats.total} · Total Pairing {profile.scheduledGames}
+            </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 divide-y divide-amber-200/80 rounded-md border border-amber-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="p-4">
-              <p className="text-xs font-semibold text-slate-500">
-                Total Tidak Dimainkan (WO)
-              </p>
-              <p
-                data-testid="wo-total-count"
-                className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]"
-              >
-                {profile.walkoverStats.total}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                {profile.walkoverStats.total === 0
-                  ? 'Semua partai dimainkan langsung'
-                  : 'Tidak dihitung sebagai partai dimainkan'}
-              </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div
+              data-testid="walkover-stats-card"
+              className="rounded-lg border border-amber-200 bg-amber-50/40 p-5"
+            >
+              <div>
+                <h3 className="text-sm font-bold text-[#0F2342]">
+                  Walkout / Forfeit (WO)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Menang atau kalah tanpa tanding melawan peserta lain (1F - 0F / 0F - 1F / 0F - 0F).
+                </p>
+              </div>
+
+              <div className="mt-4 grid grid-cols-3 divide-x divide-amber-200/80 rounded-md border border-amber-200 bg-white">
+                <div className="p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Total WO
+                  </p>
+                  <p
+                    data-testid="wo-total-count"
+                    className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]"
+                  >
+                    {profile.walkoverStats.total}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {profile.walkoverStats.total === 0
+                      ? 'Tidak ada WO'
+                      : 'Terpisah dari game'}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Menang WO
+                  </p>
+                  <p
+                    data-testid="wo-wins-count"
+                    className="font-mono-tabular mt-1 text-2xl font-extrabold text-emerald-700"
+                  >
+                    {profile.walkoverStats.wins}
+                  </p>
+                  <p className="font-mono-tabular mt-0.5 text-[11px] text-slate-500">
+                    Putih {profile.walkoverStats.whiteWins} · Hitam {profile.walkoverStats.blackWins}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Kalah WO
+                  </p>
+                  <p
+                    data-testid="wo-losses-count"
+                    className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#B91C1C]"
+                  >
+                    {profile.walkoverStats.losses}
+                  </p>
+                  <p className="font-mono-tabular mt-0.5 text-[11px] text-slate-500">
+                    Putih {profile.walkoverStats.whiteLosses} · Hitam {profile.walkoverStats.blackLosses}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="p-4">
-              <p className="text-xs font-semibold text-slate-500">Menang WO</p>
-              <p
-                data-testid="wo-wins-count"
-                className="font-mono-tabular mt-1 text-2xl font-extrabold text-emerald-700"
+
+            <div
+              data-testid="bye-stats-card"
+              className="rounded-lg border border-sky-200 bg-sky-50/40 p-5"
+            >
+              <div>
+                <h3 className="text-sm font-bold text-[#0F2342]">
+                  Kemenangan BYE (Tanpa Lawan)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Poin otomatis tanpa pasangan pada sistem Swiss; tidak dihitung sebagai game dimainkan maupun WO.
+                </p>
+              </div>
+
+              <div
+                className={`mt-4 grid divide-x divide-sky-200/80 rounded-md border border-sky-200 bg-white ${
+                  profile.byeStats.other > 0 ? 'grid-cols-3' : 'grid-cols-2'
+                }`}
               >
-                {profile.walkoverStats.wins}
-              </p>
-              <p className="font-mono-tabular mt-0.5 text-[11px] text-slate-500">
-                Putih {profile.walkoverStats.whiteWins} · Hitam {profile.walkoverStats.blackWins}
-              </p>
-            </div>
-            <div className="p-4">
-              <p className="text-xs font-semibold text-slate-500">Kalah / Forfeit WO</p>
-              <p
-                data-testid="wo-losses-count"
-                className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#B91C1C]"
-              >
-                {profile.walkoverStats.losses}
-              </p>
-              <p className="font-mono-tabular mt-0.5 text-[11px] text-slate-500">
-                Putih {profile.walkoverStats.whiteLosses} · Hitam {profile.walkoverStats.blackLosses}
-              </p>
+                <div className="p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Total BYE
+                  </p>
+                  <p
+                    data-testid="bye-total-count"
+                    className="font-mono-tabular mt-1 text-2xl font-extrabold text-[#0F2342]"
+                  >
+                    {profile.byeStats.total}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {profile.byeStats.total === 0
+                      ? 'Belum pernah BYE'
+                      : 'Terpisah dari WO'}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Menang BYE
+                  </p>
+                  <p
+                    data-testid="bye-wins-count"
+                    className="font-mono-tabular mt-1 text-2xl font-extrabold text-sky-700"
+                  >
+                    {profile.byeStats.wins}
+                  </p>
+                  <p className="font-mono-tabular mt-0.5 text-[11px] text-slate-500">
+                    Putih {profile.byeStats.whiteWins} · Hitam {profile.byeStats.blackWins}
+                  </p>
+                </div>
+                {profile.byeStats.other > 0 && (
+                  <div className="p-3.5">
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      BYE Lainnya
+                    </p>
+                    <p className="font-mono-tabular mt-1 text-2xl font-extrabold text-slate-600">
+                      {profile.byeStats.other}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Remis / tanpa poin
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -854,7 +935,8 @@ export function AthleteDetailView({
                   label: `Semua (${matchesInScopedRoundAndTournament.length})`,
                 },
                 { id: 'Dimainkan', label: `Dimainkan (${playedMatchesCount})` },
-                { id: 'WO', label: `WO / Forfeit (${woMatchesCount})` },
+                { id: 'WO', label: `WO (${woMatchesCount})` },
+                { id: 'BYE', label: `BYE (${byeMatchesCount})` },
                 { id: 'Putih', label: `Putih (${whiteMatchesCount})` },
                 { id: 'Hitam', label: `Hitam (${blackMatchesCount})` },
               ] as const
@@ -1058,28 +1140,34 @@ export function AthleteDetailView({
                           </span>
                         </td>
                         <td className="px-4 py-3 align-middle">
-                          {(() => {
-                            const oppParts = getPlayerDisplayParts(m.opponentName, athletes);
-                            return (
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {oppParts.masterTitle && (
-                                  <TitleBadge title={oppParts.masterTitle} />
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectAthlete(m.opponentName)}
-                                  className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
-                                >
-                                  {oppParts.displayName}
-                                </button>
-                                {m.opponentSeed !== undefined && (
-                                  <span className="font-mono-tabular text-[11px] text-slate-400 whitespace-nowrap">
-                                    (No. {m.opponentSeed})
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })()}
+                          {m.isBye ? (
+                            <span className="inline-flex items-center rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-800">
+                              BYE (Tanpa Lawan)
+                            </span>
+                          ) : (
+                            (() => {
+                              const oppParts = getPlayerDisplayParts(m.opponentName, athletes);
+                              return (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {oppParts.masterTitle && (
+                                    <TitleBadge title={oppParts.masterTitle} />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectAthlete(m.opponentName)}
+                                    className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
+                                  >
+                                    {oppParts.displayName}
+                                  </button>
+                                  {m.opponentSeed !== undefined && (
+                                    <span className="font-mono-tabular text-[11px] text-slate-400 whitespace-nowrap">
+                                      (No. {m.opponentSeed})
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()
+                          )}
                         </td>
                         <td className="px-4 py-3 align-middle">
                           {m.opponentFinalResult ? (
@@ -1108,12 +1196,31 @@ export function AthleteDetailView({
                           {m.result === '*' ? 'Berlangsung' : m.result}
                         </td>
                         <td className="px-4 py-3 text-right align-middle">
-                          <span className={`block font-bold ${outcomeColor}`}>
-                            {m.outcome}
-                          </span>
-                          {m.isForfeit && (
-                            <span className="mt-0.5 block text-[11px] font-medium text-amber-700">
-                              WO · Tidak Dimainkan
+                          {m.isBye ? (
+                            <>
+                              <span className="block font-bold text-sky-700">
+                                {m.outcome === 'Menang' ? 'Menang BYE' : 'BYE'}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] font-medium text-sky-700">
+                                BYE · Tanpa Lawan
+                              </span>
+                            </>
+                          ) : m.isForfeit ? (
+                            <>
+                              <span className={`block font-bold ${outcomeColor}`}>
+                                {m.outcome === 'Menang'
+                                  ? 'Menang WO'
+                                  : m.outcome === 'Kalah'
+                                    ? 'Kalah WO'
+                                    : `${m.outcome} WO`}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] font-medium text-amber-700">
+                                WO · Tidak Dimainkan
+                              </span>
+                            </>
+                          ) : (
+                            <span className={`block font-bold ${outcomeColor}`}>
+                              {m.outcome}
                             </span>
                           )}
                         </td>

@@ -26,7 +26,9 @@ import {
   formatRatingDelta,
   generateSampleInitialRankingsExcelBytes,
   generateSamplePairingsExcelBytes,
+  getPairingResultMeta,
   getPlayerDisplayParts,
+  isByeParticipantName,
   mergeRoundPairings,
   parseInitialRankingsCsv,
   parseInitialRankingsExcelBuffer,
@@ -2278,13 +2280,31 @@ export function TournamentDetailModal({
                           '0F - 0F',
                           '*',
                         ];
+                        const roundWoCount = matches.filter(
+                          (m) => getPairingResultMeta(m).kind === 'wo'
+                        ).length;
+                        const roundByeCount = matches.filter(
+                          (m) => getPairingResultMeta(m).kind === 'bye'
+                        ).length;
                         return (
                           <div
                             key={rnd}
                             className="overflow-hidden rounded-md border border-slate-200"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-[#0F2342]">
-                              <span>Babak {rnd}</span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span>Babak {rnd}</span>
+                                {roundWoCount > 0 && (
+                                  <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                    WO: {roundWoCount}
+                                  </span>
+                                )}
+                                {roundByeCount > 0 && (
+                                  <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                                    BYE: {roundByeCount}
+                                  </span>
+                                )}
+                              </div>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                   type="button"
@@ -2388,7 +2408,7 @@ export function TournamentDetailModal({
                               <th scope="col" className="w-11 px-2 py-2 text-center whitespace-nowrap">
                                 Pts
                               </th>
-                              <th scope="col" className="w-24 px-2 py-2 text-center whitespace-nowrap">
+                              <th scope="col" className="w-36 px-2 py-2 text-center whitespace-nowrap">
                                 Res.
                               </th>
                               <th scope="col" className="w-11 px-2 py-2 text-center whitespace-nowrap">
@@ -2489,6 +2509,9 @@ export function TournamentDetailModal({
                                 athletes,
                                 m.blackTitle
                               );
+                              const whiteIsBye = isByeParticipantName(m.whiteName);
+                              const blackIsBye = isByeParticipantName(m.blackName);
+                              const resultMeta = getPairingResultMeta(m);
                               return (
                               <tr key={`${rnd}-${m.board}`} className="hover:bg-slate-50">
                                 <td className="font-mono-tabular px-2.5 py-2 text-center font-semibold text-slate-500">
@@ -2498,41 +2521,75 @@ export function TournamentDetailModal({
                                   {m.whiteSeed ?? '-'}
                                 </td>
                                 <td className="px-3 py-2 font-semibold text-slate-900">
-                                  <div className="flex items-center gap-1.5">
-                                    {whiteParts.masterTitle && (
-                                      <TitleBadge title={whiteParts.masterTitle} />
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => onSelectAthlete(m.whiteName, tournament.id)}
-                                      className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
-                                    >
-                                      {whiteParts.displayName}
-                                    </button>
-                                  </div>
+                                  {whiteIsBye ? (
+                                    <span className="inline-flex items-center rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                                      BYE
+                                    </span>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5">
+                                      {whiteParts.masterTitle && (
+                                        <TitleBadge title={whiteParts.masterTitle} />
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => onSelectAthlete(m.whiteName, tournament.id)}
+                                        className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
+                                      >
+                                        {whiteParts.displayName}
+                                      </button>
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="font-mono-tabular px-2.5 py-2 text-center text-slate-700">
                                   {m.whitePoints ?? '-'}
                                 </td>
-                                <td className="font-mono-tabular px-2.5 py-2 text-center font-bold text-[#0F2342] whitespace-nowrap">
-                                  {m.result === '*' ? 'Berlangsung' : m.result}
+                                <td className="font-mono-tabular px-2 py-2 text-center font-bold text-[#0F2342]">
+                                  <span className="whitespace-nowrap">{m.result === '*' ? 'Berlangsung' : m.result}</span>
+                                  {resultMeta.kind === 'wo' && (
+                                    <span className="mt-0.5 block font-sans text-[10px] font-bold leading-tight text-amber-700">
+                                      {resultMeta.winnerSide === 'Putih' ? (
+                                        <>
+                                          <span className="block">Putih Menang WO</span>
+                                          <span className="block font-semibold text-amber-600/90">Hitam Kalah WO</span>
+                                        </>
+                                      ) : resultMeta.winnerSide === 'Hitam' ? (
+                                        <>
+                                          <span className="block font-semibold text-amber-600/90">Putih Kalah WO</span>
+                                          <span className="block">Hitam Menang WO</span>
+                                        </>
+                                      ) : (
+                                        'Kalah WO (Ganda)'
+                                      )}
+                                    </span>
+                                  )}
+                                  {resultMeta.kind === 'bye' && (
+                                    <span className="mt-0.5 block font-sans text-[10px] font-bold leading-tight text-sky-700">
+                                      {resultMeta.shortLabel}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="font-mono-tabular px-2.5 py-2 text-center text-slate-700">
                                   {m.blackPoints ?? '-'}
                                 </td>
                                 <td className="px-3 py-2 font-semibold text-slate-900">
-                                  <div className="flex items-center gap-1.5">
-                                    {blackParts.masterTitle && (
-                                      <TitleBadge title={blackParts.masterTitle} />
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => onSelectAthlete(m.blackName, tournament.id)}
-                                      className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
-                                    >
-                                      {blackParts.displayName}
-                                    </button>
-                                  </div>
+                                  {blackIsBye ? (
+                                    <span className="inline-flex items-center rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                                      BYE
+                                    </span>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5">
+                                      {blackParts.masterTitle && (
+                                        <TitleBadge title={blackParts.masterTitle} />
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => onSelectAthlete(m.blackName, tournament.id)}
+                                        className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
+                                      >
+                                        {blackParts.displayName}
+                                      </button>
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="font-mono-tabular px-2.5 py-2 text-center text-slate-600">
                                   {m.blackSeed ?? '-'}
@@ -2553,7 +2610,7 @@ export function TournamentDetailModal({
                             <th scope="col" className="px-3 py-2">
                               Buah Putih
                             </th>
-                            <th scope="col" className="px-3 py-2 text-center w-28">
+                            <th scope="col" className="px-3 py-2 text-center w-36">
                               Hasil
                             </th>
                             <th scope="col" className="px-3 py-2 text-right">
@@ -2636,41 +2693,78 @@ export function TournamentDetailModal({
                               athletes,
                               m.blackTitle
                             );
+                            const whiteIsBye = isByeParticipantName(m.whiteName);
+                            const blackIsBye = isByeParticipantName(m.blackName);
+                            const resultMeta = getPairingResultMeta(m);
                             return (
                             <tr key={`${rnd}-${m.board}`}>
                               <td className="font-mono-tabular px-3 py-2.5 font-semibold text-slate-500">
                                 {m.board}
                               </td>
                               <td className="px-3 py-2.5 font-semibold text-slate-900">
-                                <div className="flex items-center gap-1.5">
-                                  {whiteParts.masterTitle && (
-                                    <TitleBadge title={whiteParts.masterTitle} />
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => onSelectAthlete(m.whiteName, tournament.id)}
-                                    className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
-                                  >
-                                    {whiteParts.displayName}
-                                  </button>
-                                </div>
+                                {whiteIsBye ? (
+                                  <span className="inline-flex items-center rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                                    BYE
+                                  </span>
+                                ) : (
+                                  <div className="flex items-center gap-1.5">
+                                    {whiteParts.masterTitle && (
+                                      <TitleBadge title={whiteParts.masterTitle} />
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectAthlete(m.whiteName, tournament.id)}
+                                      className="text-left font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
+                                    >
+                                      {whiteParts.displayName}
+                                    </button>
+                                  </div>
+                                )}
                               </td>
                               <td className="font-mono-tabular px-3 py-2.5 text-center font-bold text-[#0F2342]">
-                                {m.result === '*' ? 'Berlangsung' : m.result}
+                                <span className="whitespace-nowrap">{m.result === '*' ? 'Berlangsung' : m.result}</span>
+                                {resultMeta.kind === 'wo' && (
+                                  <span className="mt-0.5 block font-sans text-[10px] font-bold leading-tight text-amber-700">
+                                    {resultMeta.winnerSide === 'Putih' ? (
+                                      <>
+                                        <span className="block">Putih Menang WO</span>
+                                        <span className="block font-semibold text-amber-600/90">Hitam Kalah WO</span>
+                                      </>
+                                    ) : resultMeta.winnerSide === 'Hitam' ? (
+                                      <>
+                                        <span className="block font-semibold text-amber-600/90">Putih Kalah WO</span>
+                                        <span className="block">Hitam Menang WO</span>
+                                      </>
+                                    ) : (
+                                      'Kalah WO (Ganda)'
+                                    )}
+                                  </span>
+                                )}
+                                {resultMeta.kind === 'bye' && (
+                                  <span className="mt-0.5 block font-sans text-[10px] font-bold leading-tight text-sky-700">
+                                    {resultMeta.shortLabel}
+                                  </span>
+                                )}
                               </td>
                               <td className="px-3 py-2.5 text-right font-semibold text-slate-900">
-                                <div className="inline-flex items-center justify-end gap-1.5">
-                                  {blackParts.masterTitle && (
-                                    <TitleBadge title={blackParts.masterTitle} />
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => onSelectAthlete(m.blackName, tournament.id)}
-                                    className="text-right font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
-                                  >
-                                    {blackParts.displayName}
-                                  </button>
-                                </div>
+                                {blackIsBye ? (
+                                  <span className="inline-flex items-center rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                                    BYE
+                                  </span>
+                                ) : (
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    {blackParts.masterTitle && (
+                                      <TitleBadge title={blackParts.masterTitle} />
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectAthlete(m.blackName, tournament.id)}
+                                      className="text-right font-semibold text-slate-900 hover:text-[#0F2342] hover:underline"
+                                    >
+                                      {blackParts.displayName}
+                                    </button>
+                                  </div>
+                                )}
                               </td>
                             </tr>
                             );

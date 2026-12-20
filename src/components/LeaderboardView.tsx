@@ -3,11 +3,13 @@ import { useMemo, useState } from 'react';
 import type {
   Athlete,
   AthleteCategoryGroup,
+  AthleteGenderFilter,
   AthleteSubCategory,
   RatingCategory,
 } from '../types/chess';
 import {
   CATEGORY_GROUP_OPTIONS,
+  GENDER_OPTIONS,
   JUNIOR_SUBCATEGORY_OPTIONS,
   VETERAN_SUBCATEGORY_OPTIONS,
   filterAthletes,
@@ -44,6 +46,7 @@ export function LeaderboardView({
   const [subCategoryFilter, setSubCategoryFilter] = useState<
     AthleteSubCategory | 'Semua'
   >('Semua');
+  const [genderFilter, setGenderFilter] = useState<AthleteGenderFilter>('Semua');
   const [sortBy, setSortBy] = useState<RatingSortField>('rating');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
 
@@ -56,6 +59,7 @@ export function LeaderboardView({
         categoryGroupFilter === 'Junior' || categoryGroupFilter === 'Veteran'
           ? subCategoryFilter
           : 'Semua',
+      gender: genderFilter,
     });
     return sortRatings(filtered, activeTab, sortBy, sortDir);
   }, [
@@ -63,6 +67,7 @@ export function LeaderboardView({
     query,
     categoryGroupFilter,
     subCategoryFilter,
+    genderFilter,
     activeTab,
     sortBy,
     sortDir,
@@ -125,8 +130,8 @@ export function LeaderboardView({
         <div
           className={
             categoryGroupFilter === 'Junior' || categoryGroupFilter === 'Veteran'
-              ? 'sm:col-span-2'
-              : 'sm:col-span-3'
+              ? 'sm:col-span-1'
+              : 'sm:col-span-2'
           }
         >
           <label
@@ -173,6 +178,30 @@ export function LeaderboardView({
             {CATEGORY_GROUP_OPTIONS.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="leaderboard-gender"
+            className="mb-1.5 block text-xs font-semibold text-slate-700"
+          >
+            Putra / Putri
+          </label>
+          <select
+            id="leaderboard-gender"
+            value={genderFilter}
+            onChange={(e) =>
+              setGenderFilter(e.target.value as AthleteGenderFilter)
+            }
+            className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#0F2342] focus:outline-none"
+          >
+            <option value="Semua">Semua</option>
+            {GENDER_OPTIONS.map((g) => (
+              <option key={g} value={g}>
+                {g}
               </option>
             ))}
           </select>

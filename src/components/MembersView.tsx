@@ -4,11 +4,12 @@ import type {
   ArbiterTitleCode,
   Athlete,
   AthleteCategoryGroup,
-  AthleteMembershipType,
+  AthleteGenderFilter,
   AthleteSubCategory,
   BatamDistrict,
   CoachTitleCode,
   KepriCity,
+  MemberDirectoryTab,
   TitleCode,
 } from '../types/chess';
 import {
@@ -17,8 +18,9 @@ import {
   CITY_OPTIONS,
   COACH_TITLE_OPTIONS,
   DISTRICT_OPTIONS,
+  GENDER_OPTIONS,
   JUNIOR_SUBCATEGORY_OPTIONS,
-  MEMBERSHIP_TYPE_OPTIONS,
+  MEMBER_DIRECTORY_TABS,
   TITLE_OPTIONS,
   VETERAN_SUBCATEGORY_OPTIONS,
   calculateAthleteAge,
@@ -50,13 +52,14 @@ export function MembersView({
   onDeleteMember,
 }: MembersViewProps) {
   const [membershipFilter, setMembershipFilter] =
-    useState<AthleteMembershipType>('Atlet');
+    useState<MemberDirectoryTab>('Atlet');
   const [categoryGroupFilter, setCategoryGroupFilter] = useState<
     AthleteCategoryGroup | 'Semua'
   >('Semua');
   const [subCategoryFilter, setSubCategoryFilter] = useState<
     AthleteSubCategory | 'Semua'
   >('Semua');
+  const [genderFilter, setGenderFilter] = useState<AthleteGenderFilter>('Semua');
   const [query, setQuery] = useState('');
   const [titleFilter, setTitleFilter] = useState<TitleCode | 'Semua'>('Semua');
   const [coachTitleFilter, setCoachTitleFilter] = useState<CoachTitleCode | 'Semua'>('Semua');
@@ -85,6 +88,7 @@ export function MembersView({
           (categoryGroupFilter === 'Junior' || categoryGroupFilter === 'Veteran')
             ? subCategoryFilter
             : 'Semua',
+        gender: membershipFilter === 'Atlet' ? genderFilter : 'Semua',
         city: cityFilter,
         district: districtFilter,
       }),
@@ -97,6 +101,7 @@ export function MembersView({
       arbiterTitleFilter,
       categoryGroupFilter,
       subCategoryFilter,
+      genderFilter,
       cityFilter,
       districtFilter,
     ]
@@ -108,15 +113,17 @@ export function MembersView({
     coachTitleFilter !== 'Semua' ||
     arbiterTitleFilter !== 'Semua' ||
     (membershipFilter === 'Atlet' && categoryGroupFilter !== 'Semua') ||
+    (membershipFilter === 'Atlet' && genderFilter !== 'Semua') ||
     subCategoryFilter !== 'Semua' ||
     cityFilter !== 'Semua' ||
     districtFilter !== 'Semua';
 
-  const handleMembershipChange = (nextType: AthleteMembershipType) => {
+  const handleMembershipChange = (nextType: MemberDirectoryTab) => {
     setMembershipFilter(nextType);
-    if (nextType === 'Pengurus') {
+    if (nextType !== 'Atlet') {
       setCategoryGroupFilter('Semua');
       setSubCategoryFilter('Semua');
+      setGenderFilter('Semua');
     }
   };
 
@@ -134,9 +141,12 @@ export function MembersView({
     setArbiterTitleFilter('Semua');
     setCategoryGroupFilter('Semua');
     setSubCategoryFilter('Semua');
+    setGenderFilter('Semua');
     setCityFilter('Semua');
     setDistrictFilter('Semua');
   };
+
+  const membershipLabelLower = membershipFilter.toLowerCase();
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -157,9 +167,7 @@ export function MembersView({
             <span className="font-mono-tabular font-bold text-[#0F2342]">
               {totalByMembership}
             </span>{' '}
-            {membershipFilter === 'Pengurus'
-              ? 'pengurus terdaftar di Provinsi Kepulauan Riau.'
-              : 'atlet terdaftar di Provinsi Kepulauan Riau.'}
+            {membershipLabelLower} terdaftar di Provinsi Kepulauan Riau.
           </p>
         </div>
 
@@ -187,9 +195,9 @@ export function MembersView({
           <div
             role="tablist"
             aria-label="Jenis keanggotaan"
-            className="inline-flex rounded-md bg-slate-100 p-1"
+            className="inline-flex flex-wrap gap-1 rounded-md bg-slate-100 p-1"
           >
-            {MEMBERSHIP_TYPE_OPTIONS.map((typeOption) => {
+            {MEMBER_DIRECTORY_TABS.map((typeOption) => {
               const active = membershipFilter === typeOption;
               return (
                 <button
@@ -248,6 +256,50 @@ export function MembersView({
                     }`}
                   >
                     {group}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {membershipFilter === 'Atlet' && (
+          <div data-testid="athlete-gender-filter-bar">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Putra / Putri
+            </span>
+            <div
+              role="group"
+              aria-label="Filter putra dan putri"
+              className="inline-flex flex-wrap gap-1 rounded-md bg-slate-100 p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={genderFilter === 'Semua'}
+                onClick={() => setGenderFilter('Semua')}
+                className={`h-9 rounded px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+                  genderFilter === 'Semua'
+                    ? 'bg-[#0F2342] text-white'
+                    : 'text-slate-700 hover:text-[#0F2342]'
+                }`}
+              >
+                Semua
+              </button>
+              {GENDER_OPTIONS.map((genderOption) => {
+                const active = genderFilter === genderOption;
+                return (
+                  <button
+                    key={genderOption}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setGenderFilter(genderOption)}
+                    className={`h-9 rounded px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-[#0F2342] text-white'
+                        : 'text-slate-700 hover:text-[#0F2342]'
+                    }`}
+                  >
+                    {genderOption}
                   </button>
                 );
               })}
@@ -477,8 +529,7 @@ export function MembersView({
       {filteredAthletes.length === 0 ? (
         <div className="mt-8 rounded-lg border border-slate-200 bg-white p-12 text-center">
           <p className="text-base font-bold text-slate-900">
-            Tidak ada {membershipFilter === 'Pengurus' ? 'pengurus' : 'atlet'} yang
-            sesuai dengan filter pencarian
+            Tidak ada {membershipLabelLower} yang sesuai dengan filter pencarian
           </p>
           <p className="mt-1 text-sm text-slate-600">
             Ubah kata kunci pencarian atau atur ulang pilihan filter keanggotaan,
@@ -552,6 +603,9 @@ export function MembersView({
                       {!isPengurusOnly && (
                         <span className="text-xs text-slate-500">
                           {categoryLabel}
+                          {!categoryLabel.includes(athlete.gender)
+                            ? ` · ${athlete.gender}`
+                            : ''}
                         </span>
                       )}
                     </div>

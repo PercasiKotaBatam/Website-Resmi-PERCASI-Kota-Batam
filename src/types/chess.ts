@@ -39,6 +39,10 @@ export type ArbiterTitleCode =
 
 export type AthleteMembershipType = 'Pengurus' | 'Atlet';
 
+export type MemberDirectoryTab = AthleteMembershipType | 'Pelatih' | 'Wasit';
+
+export type AthleteGenderFilter = 'Putra' | 'Putri' | 'Semua';
+
 export type AthleteCategoryGroup = 'Junior' | 'Senior' | 'Veteran';
 
 export type JuniorSubCategory =

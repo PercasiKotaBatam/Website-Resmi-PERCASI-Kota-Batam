@@ -32,6 +32,7 @@ import {
   generateSampleInitialRankingsExcelBytes,
   generateSamplePairingsExcelBytes,
   generateThreeSheetTournamentExcelBytes,
+  GENDER_OPTIONS,
   getAthleteCategoryParts,
   getAthleteCity,
   getAthleteMatchFilterOptions,
@@ -42,6 +43,7 @@ import {
   isFirestoreQuotaError,
   JUNIOR_SD_BIRTH_DATE_RECORDS,
   JUNIOR_SUBCATEGORY_OPTIONS,
+  MEMBER_DIRECTORY_TABS,
   MEMBERSHIP_TYPE_OPTIONS,
   mergePairingAndResultSheets,
   mergeRoundPairings,
@@ -3459,5 +3461,89 @@ test('Junior Chess Cup SD participants receive exact birth dates, Junior categor
   assert.equal(david?.subCategory, 'KU-13');
 });
 
+test('filterAthletes supports Pelatih/Wasit directory tabs and Putra/Putri gender filters', () => {
+  assert.deepEqual(MEMBER_DIRECTORY_TABS, ['Atlet', 'Pengurus', 'Pelatih', 'Wasit']);
+  assert.deepEqual(GENDER_OPTIONS, ['Putra', 'Putri']);
 
+  const mixed: Athlete[] = [
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'm1',
+      fullName: 'Atlet Putra Junior Coach',
+      gender: 'Putra',
+      category: 'Junior',
+      subCategory: 'KU-12',
+      federationStatus: 'Atlet',
+      coachTitle: 'PNP',
+      arbiterTitle: undefined,
+    },
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'm2',
+      fullName: 'Atlet Putri Senior Arbiter',
+      gender: 'Putri',
+      category: 'Senior',
+      subCategory: undefined,
+      federationStatus: 'Atlet',
+      coachTitle: undefined,
+      arbiterTitle: 'WNM',
+    },
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'm3',
+      fullName: 'Pengurus Dual Coach Arbiter',
+      gender: 'Putra',
+      category: 'Senior',
+      subCategory: undefined,
+      federationStatus: 'Pengurus',
+      coachTitle: 'FI',
+      arbiterTitle: 'FA',
+    },
+    {
+      ...SAMPLE_ATHLETES[0]!,
+      id: 'm4',
+      fullName: 'Atlet Putri Junior Biasa',
+      gender: 'Putri',
+      category: 'Junior',
+      subCategory: 'KU-12',
+      federationStatus: 'Atlet',
+      coachTitle: undefined,
+      arbiterTitle: undefined,
+    },
+  ];
 
+  // Pelatih tab includes both Atlet and Pengurus with coachTitle
+  assert.deepEqual(
+    filterAthletes(mixed, { membershipType: 'Pelatih' }).map((a) => a.id),
+    ['m1', 'm3']
+  );
+
+  // Wasit tab includes both Atlet and Pengurus with arbiterTitle
+  assert.deepEqual(
+    filterAthletes(mixed, { membershipType: 'Wasit' }).map((a) => a.id),
+    ['m2', 'm3']
+  );
+
+  // Putra/Putri combined with Atlet and Junior KU-12
+  assert.deepEqual(
+    filterAthletes(mixed, { membershipType: 'Atlet', gender: 'Putra' }).map((a) => a.id),
+    ['m1']
+  );
+  assert.deepEqual(
+    filterAthletes(mixed, { membershipType: 'Atlet', gender: 'Putri' }).map((a) => a.id),
+    ['m2', 'm4']
+  );
+  assert.deepEqual(
+    filterAthletes(mixed, {
+      membershipType: 'Atlet',
+      categoryGroup: 'Junior',
+      subCategory: 'KU-12',
+      gender: 'Putri',
+    }).map((a) => a.id),
+    ['m4']
+  );
+  assert.deepEqual(
+    filterAthletes(mixed, { membershipType: 'Atlet', gender: 'Semua' }).map((a) => a.id),
+    ['m1', 'm2', 'm4']
+  );
+});

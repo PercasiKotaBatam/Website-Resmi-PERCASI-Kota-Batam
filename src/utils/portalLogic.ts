@@ -4,6 +4,7 @@ import type {
   Athlete,
   AthleteCategory,
   AthleteCategoryGroup,
+  AthleteGenderFilter,
   AthleteMembershipType,
   AthleteSubCategory,
   BatamDistrict,
@@ -11,6 +12,7 @@ import type {
   InitialRankEntry,
   JuniorSubCategory,
   KepriCity,
+  MemberDirectoryTab,
   NavSection,
   PortalData,
   RatingCategory,
@@ -23,13 +25,14 @@ import type {
 
 export interface AthleteFilterOptions {
   query?: string;
-  membershipType?: AthleteMembershipType | 'Semua';
+  membershipType?: MemberDirectoryTab | 'Semua';
   title?: TitleCode | 'Semua';
   coachTitle?: CoachTitleCode | 'Semua';
   arbiterTitle?: ArbiterTitleCode | 'Semua';
   category?: AthleteCategory | 'Semua';
   categoryGroup?: AthleteCategoryGroup | 'Semua';
   subCategory?: AthleteSubCategory | 'Semua';
+  gender?: AthleteGenderFilter;
   city?: KepriCity | 'Semua';
   district?: BatamDistrict | 'Semua';
 }
@@ -75,6 +78,15 @@ export const MEMBERSHIP_TYPE_OPTIONS: AthleteMembershipType[] = [
   'Atlet',
   'Pengurus',
 ];
+
+export const MEMBER_DIRECTORY_TABS: MemberDirectoryTab[] = [
+  'Atlet',
+  'Pengurus',
+  'Pelatih',
+  'Wasit',
+];
+
+export const GENDER_OPTIONS: ('Putra' | 'Putri')[] = ['Putra', 'Putri'];
 
 export const CATEGORY_GROUP_OPTIONS: AthleteCategoryGroup[] = [
   'Junior',
@@ -309,11 +321,22 @@ export function filterAthletes(
         if (!isPengurusRecord && !resolvedRole) {
           return false;
         }
+      } else if (options.membershipType === 'Pelatih') {
+        if (!athlete.coachTitle) {
+          return false;
+        }
+      } else if (options.membershipType === 'Wasit') {
+        if (!athlete.arbiterTitle) {
+          return false;
+        }
       } else if (options.membershipType === 'Atlet') {
         if (isPengurusRecord) {
           return false;
         }
       }
+    }
+    if (options.gender && options.gender !== 'Semua' && athlete.gender !== options.gender) {
+      return false;
     }
     if (options.title && options.title !== 'Semua' && athlete.title !== options.title) {
       return false;

@@ -35,11 +35,6 @@ import {
   parseThreeSheetTournamentExcelBuffer,
   type ThreeSheetTournamentParseResult,
 } from '../utils/portalLogic';
-import {
-  hasStaticAdminClaimed,
-  setupStaticAdmin,
-  verifyStaticAdmin,
-} from '../utils/staticAdminAuth';
 import { downloadBinaryFile } from '../utils/storage';
 import { TitleBadge } from './TitleBadge';
 
@@ -96,7 +91,6 @@ export function CloudExcelUploadModal({
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [verifyingCred, setVerifyingCred] = useState(false);
   const [credVerified, setCredVerified] = useState(false);
@@ -142,7 +136,6 @@ export function CloudExcelUploadModal({
     setCredVerified(false);
     setVerifiedUsername('');
     setPassword('');
-    setConfirmPassword('');
     setShowPassword(false);
     setCredError('');
     setCloudError('');
@@ -180,7 +173,7 @@ export function CloudExcelUploadModal({
       .catch(() => {
         if (!cancelled) {
           setBackendMode('static');
-          setConfigured(hasStaticAdminClaimed());
+          setConfigured(false);
         }
       })
       .finally(() => {
@@ -219,41 +212,28 @@ export function CloudExcelUploadModal({
     }
   };
 
+  const isServerConfigured = backendMode === 'server' && configured;
+  const isGate1Satisfied = credVerified || (!isServerConfigured && isCloudAdmin);
+
   const handleVerifyCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
     setCredError('');
+    if (!isServerConfigured) {
+      setCredError(
+        'Login username & password belum dikonfigurasi di server. Aktifkan Sinkron Cloud dengan Google Admin.'
+      );
+      return;
+    }
+
     const cleanUser = username.trim();
     if (!cleanUser || !password) {
       setCredError('Username dan password admin wajib diisi.');
       return;
     }
-    if (!configured && password !== confirmPassword) {
-      setCredError('Konfirmasi password tidak cocok.');
-      return;
-    }
 
     setVerifyingCred(true);
     try {
-      if (backendMode === 'static') {
-        const res = configured
-          ? await verifyStaticAdmin(cleanUser, password)
-          : await setupStaticAdmin(cleanUser, password);
-        if (!res.ok) {
-          setCredVerified(false);
-          setCredError(res.error);
-          return;
-        }
-        setConfigured(true);
-        setCredVerified(true);
-        setVerifiedUsername(res.username);
-        setPassword('');
-        setConfirmPassword('');
-        onCredentialVerified(res.token, res.username);
-        return;
-      }
-
-      const endpoint = configured ? '/api/admin/login' : '/api/admin/setup';
-      const res = await fetch(endpoint, {
+      const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: cleanUser, password }),
@@ -261,9 +241,9 @@ export function CloudExcelUploadModal({
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
         setBackendMode('static');
-        setConfigured(hasStaticAdminClaimed());
+        setConfigured(false);
         setCredError(
-          'Server autentikasi tidak tersedia. Coba verifikasi ulang menggunakan kredensial lokal.'
+          'Server autentikasi tidak tersedia. Gunakan verifikasi Google Admin.'
         );
         return;
       }
@@ -285,7 +265,6 @@ export function CloudExcelUploadModal({
       setCredVerified(true);
       setVerifiedUsername(payload.username || cleanUser);
       setPassword('');
-      setConfirmPassword('');
       onCredentialVerified(payload.token, payload.username || cleanUser);
     } catch {
       setCredVerified(false);
@@ -352,15 +331,15 @@ export function CloudExcelUploadModal({
       ? Boolean(targetTournamentId)
       : Boolean(newName.trim() && newVenue.trim() && newChiefArbiter.trim());
   const canSubmitUpload =
-    credVerified && isCloudAdmin && hasValidWorkbookData && targetValid && !uploading;
+    isGate1Satisfied && isCloudAdmin && hasValidWorkbookData && targetValid && !uploading;
 
   const handleExecuteUpload = async () => {
     setUploadError('');
     setUploadSuccess('');
 
-    if (!credVerified) {
+    if (!isGate1Satisfied) {
       setUploadError(
-        'Masukkan dan verifikasi username & password admin yang benar terlebih dahulu.'
+        'Verifikasi admin terlebih dahulu sebelum mengunggah data ke website.'
       );
       return;
     }
@@ -474,9 +453,9 @@ export function CloudExcelUploadModal({
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Gate 1: Username & Password Verification */}
             <section
-              aria-label="Syarat 1 Verifikasi Username dan Password"
+              aria-label="Syarat 1 Verifikasi Admin"
               className={`rounded-lg border p-4 ${
-                credVerified
+                isGate1Satisfied
                   ? 'border-emerald-300 bg-emerald-50/70'
                   : 'border-slate-200 bg-slate-50'
               }`}
@@ -485,15 +464,15 @@ export function CloudExcelUploadModal({
                 <div className="flex items-center gap-2">
                   <KeyRound
                     className={`h-4 w-4 ${
-                      credVerified ? 'text-emerald-700' : 'text-[#0F2342]'
+                      isGate1Satisfied ? 'text-emerald-700' : 'text-[#0F2342]'
                     }`}
                     aria-hidden="true"
                   />
                   <h3 className="text-xs font-extrabold text-[#0F2342] uppercase tracking-wide">
-                    1. Verifikasi Username &amp; Password *
+                    1. Verifikasi Admin *
                   </h3>
                 </div>
-                {credVerified ? (
+                {isGate1Satisfied ? (
                   <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Terverifikasi
@@ -510,30 +489,32 @@ export function CloudExcelUploadModal({
                 <p className="mt-3 text-xs text-slate-600">
                   Memeriksa status autentikasi...
                 </p>
-              ) : credVerified ? (
+              ) : isGate1Satisfied ? (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-white px-3 py-2.5 text-xs">
                   <span className="font-semibold text-emerald-950">
-                    Akun terverifikasi: <span className="font-mono">{verifiedUsername}</span>
+                    Akun terverifikasi:{' '}
+                    <span className="font-mono">
+                      {credVerified
+                        ? verifiedUsername
+                        : cloudAdminEmail || BOOTSTRAPPED_ADMIN_EMAIL}
+                    </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCredVerified(false);
-                      setVerifiedUsername('');
-                      setPassword('');
-                    }}
-                    className="text-[11px] font-bold text-[#0F2342] hover:underline"
-                  >
-                    Verifikasi Ulang
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleVerifyCredentials} className="mt-3 space-y-3">
-                  {!configured && (
-                    <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950">
-                      Akun admin belum diatur di {backendMode === 'server' ? 'server ini' : 'browser ini'}. Buat username &amp; password (min. 8 karakter) untuk mengaktifkan verifikasi upload.
-                    </p>
+                  {credVerified && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCredVerified(false);
+                        setVerifiedUsername('');
+                        setPassword('');
+                      }}
+                      className="text-[11px] font-bold text-[#0F2342] hover:underline"
+                    >
+                      Verifikasi Ulang
+                    </button>
                   )}
+                </div>
+              ) : isServerConfigured ? (
+                <form onSubmit={handleVerifyCredentials} className="mt-3 space-y-3">
                   {credError && (
                     <div
                       role="alert"
@@ -554,7 +535,7 @@ export function CloudExcelUploadModal({
                         id="upload-gate-username"
                         type="text"
                         required
-                        minLength={3}
+                        minLength={1}
                         maxLength={64}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
@@ -574,7 +555,7 @@ export function CloudExcelUploadModal({
                           id="upload-gate-password"
                           type={showPassword ? 'text' : 'password'}
                           required
-                          minLength={configured ? 1 : 8}
+                          minLength={1}
                           maxLength={128}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
@@ -600,27 +581,6 @@ export function CloudExcelUploadModal({
                       </div>
                     </div>
                   </div>
-                  {!configured && (
-                    <div>
-                      <label
-                        htmlFor="upload-gate-confirm-password"
-                        className="mb-1 block text-[11px] font-semibold text-slate-700"
-                      >
-                        Konfirmasi Password
-                      </label>
-                      <input
-                        id="upload-gate-confirm-password"
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        maxLength={128}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Ulangi password admin"
-                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs focus:border-[#0F2342] focus:outline-none"
-                      />
-                    </div>
-                  )}
                   <button
                     type="submit"
                     disabled={verifyingCred}
@@ -630,12 +590,21 @@ export function CloudExcelUploadModal({
                     <span>
                       {verifyingCred
                         ? 'Memverifikasi...'
-                        : configured
-                          ? 'Verifikasi Username & Password'
-                          : 'Aktifkan & Verifikasi Akun'}
+                        : 'Verifikasi Username & Password'}
                     </span>
                   </button>
                 </form>
+              ) : (
+                <div className="mt-3 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
+                  <p className="font-bold text-[#0F2342]">
+                    Pendaftaran Akun Admin Ditutup
+                  </p>
+                  <p className="mt-1">
+                    {backendMode === 'server'
+                      ? 'Aktifkan Sinkron Cloud dengan akun Google Admin di panel sebelah kanan, atau atur ADMIN_USERNAME dan ADMIN_PASSWORD di Settings → Secrets.'
+                      : 'Aktifkan Sinkron Cloud dengan akun Google Admin resmi di panel sebelah kanan untuk memverifikasi akses upload.'}
+                  </p>
+                </div>
               )}
             </section>
 

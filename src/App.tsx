@@ -49,7 +49,7 @@ import {
   stripTitleSuffix,
   syncAthletesFromTournaments,
 } from './utils/portalLogic';
-import { isStaticAdminToken } from './utils/staticAdminAuth';
+import { clearLegacyStaticAdmin, isStaticAdminToken } from './utils/staticAdminAuth';
 import {
   fetchPublishedPortalData,
   loadPortalData,
@@ -61,7 +61,7 @@ import {
   syncPortalDataToServer,
 } from './utils/storage';
 
-const ADMIN_SESSION_TOKEN_KEY = 'percasi_batam_admin_session_token_v1';
+const LEGACY_ADMIN_SESSION_TOKEN_KEY = 'percasi_batam_admin_session_token_v1';
 
 const SECTION_LABELS: Record<NavSection, string> = {
   beranda: 'Beranda',
@@ -90,13 +90,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>(
     () => initialRouteRef.current?.section ?? 'beranda'
   );
-  const [adminToken, setAdminToken] = useState<string | null>(() => {
-    try {
-      return window.sessionStorage.getItem(ADMIN_SESSION_TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [adminToken, setAdminToken] = useState<string | null>(null);
   const [firebaseAdminUser, setFirebaseAdminUser] = useState<User | null>(null);
   const [adminLoginOpen, setAdminLoginOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState<ProjectSyncStatus>('idle');
@@ -130,33 +124,14 @@ export default function App() {
   const [cloudUploadOpen, setCloudUploadOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
 
-  // Restore server/local session token if present on refresh
+  // Clean up any legacy browser-stored admin credentials or session tokens
   useEffect(() => {
-    const savedToken = adminToken;
-    if (!savedToken || isStaticAdminToken(savedToken) || savedToken.startsWith('firebase:')) {
-      return;
+    clearLegacyStaticAdmin();
+    try {
+      window.sessionStorage.removeItem(LEGACY_ADMIN_SESSION_TOKEN_KEY);
+    } catch {
+      // ignore
     }
-    let cancelled = false;
-    fetch('/api/admin/session', {
-      headers: { Authorization: `Bearer ${savedToken}` },
-      cache: 'no-store',
-    })
-      .then((res) => {
-        if (!cancelled && res.status === 401) {
-          setAdminToken(null);
-          try {
-            window.sessionStorage.removeItem(ADMIN_SESSION_TOKEN_KEY);
-          } catch {
-            // ignore
-          }
-        }
-      })
-      .catch(() => {
-        // ignore network errors on static hosts
-      });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   // Load published static/server JSON fallback & IndexedDB cache (never overwrites newer cloud or local-edited snapshots)
@@ -675,10 +650,11 @@ export default function App() {
     setEditingTournament(null);
     setBackupOpen(false);
     try {
-      window.sessionStorage.removeItem(ADMIN_SESSION_TOKEN_KEY);
+      window.sessionStorage.removeItem(LEGACY_ADMIN_SESSION_TOKEN_KEY);
     } catch {
       // ignore
     }
+    clearLegacyStaticAdmin();
     void signOutFirebaseAdmin();
     if (token && !isStaticAdminToken(token) && !token.startsWith('firebase:')) {
       void fetch('/api/admin/logout', {
@@ -706,24 +682,14 @@ export default function App() {
     if (firebaseUser) {
       setFirebaseAdminUser(firebaseUser);
       setAdminToken(null);
-      try {
-        window.sessionStorage.removeItem(ADMIN_SESSION_TOKEN_KEY);
-      } catch {
-        // ignore
-      }
+      return;
+    }
+
+    if (isStaticAdminToken(token)) {
       return;
     }
 
     setAdminToken(token);
-    try {
-      window.sessionStorage.setItem(ADMIN_SESSION_TOKEN_KEY, token);
-    } catch {
-      // ignore
-    }
-    if (isStaticAdminToken(token)) {
-      setSyncStatus('local-only');
-      return;
-    }
     const { localEdited } = readLocalPortalSnapshot();
     if (localEdited) {
       setSyncStatus('syncing');
@@ -815,12 +781,8 @@ export default function App() {
     token: string,
     _username: string
   ) => {
+    if (isStaticAdminToken(token)) return;
     setAdminToken(token);
-    try {
-      window.sessionStorage.setItem(ADMIN_SESSION_TOKEN_KEY, token);
-    } catch {
-      // ignore
-    }
   };
 
   const handleCloudAdminConnected = (user: User) => {

@@ -45,29 +45,10 @@ app.get('/api/admin/status', (_req, res) => {
   res.json(authService.getStatus());
 });
 
-app.post('/api/admin/setup', (req, res) => {
-  const clientIp = req.ip || 'unknown';
-  if (!checkRateLimit(clientIp)) {
-    res.status(429).json({
-      error: 'Terlalu banyak percobaan. Silakan coba lagi beberapa menit lagi.',
-    });
-    return;
-  }
-
-  const body = req.body as Record<string, unknown> | undefined;
-  const username = typeof body?.username === 'string' ? body.username : '';
-  const password = typeof body?.password === 'string' ? body.password : '';
-
-  const result = authService.setupFirstAdmin(username, password);
-  if (result.ok === false) {
-    res.status(result.status).json({ error: result.error });
-    return;
-  }
-
-  res.status(201).json({
-    token: result.token,
-    username: result.username,
-    source: authService.getStatus().source,
+app.post('/api/admin/setup', (_req, res) => {
+  res.status(403).json({
+    error:
+      'Pembuatan akun admin dari halaman publik dinonaktifkan. Atur ADMIN_USERNAME dan ADMIN_PASSWORD melalui Settings → Secrets.',
   });
 });
 

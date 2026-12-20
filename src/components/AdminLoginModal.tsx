@@ -1,4 +1,4 @@
-import { Check, Cloud, Copy, ExternalLink, Eye, EyeOff, KeyRound, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { Check, Cloud, Copy, ExternalLink, Eye, EyeOff, KeyRound, Lock, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import {
@@ -6,12 +6,6 @@ import {
   FIREBASE_PROJECT_ID,
   signInWithGoogleAdmin,
 } from '../utils/firebase';
-import {
-  clearStaticAdmin,
-  hasStaticAdminClaimed,
-  setupStaticAdmin,
-  verifyStaticAdmin,
-} from '../utils/staticAdminAuth';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
@@ -33,10 +27,9 @@ export function AdminLoginModal({
 }: AdminLoginModalProps) {
   const [statusLoading, setStatusLoading] = useState(true);
   const [backendMode, setBackendMode] = useState<AuthBackendMode>('server');
-  const [configured, setConfigured] = useState(true);
+  const [configured, setConfigured] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
@@ -51,7 +44,6 @@ export function AdminLoginModal({
     setErrorCode('');
     setCopiedDomain(false);
     setPassword('');
-    setConfirmPassword('');
     setShowPassword(false);
     setGoogleSubmitting(false);
     setStatusLoading(true);
@@ -73,7 +65,7 @@ export function AdminLoginModal({
       .catch(() => {
         if (!cancelled) {
           setBackendMode('static');
-          setConfigured(hasStaticAdminClaimed());
+          setConfigured(false);
         }
       })
       .finally(() => {
@@ -95,15 +87,6 @@ export function AdminLoginModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const handleResetStaticAdmin = () => {
-    clearStaticAdmin();
-    setConfigured(false);
-    setUsername('');
-    setPassword('');
-    setConfirmPassword('');
-    setError('');
-  };
 
   const handleGoogleSignIn = async () => {
     setError('');
@@ -146,37 +129,22 @@ export function AdminLoginModal({
     e.preventDefault();
     setError('');
 
+    if (backendMode !== 'server' || !configured) {
+      setError(
+        'Login username & password belum dikonfigurasi di server. Gunakan akun Google Admin resmi.'
+      );
+      return;
+    }
+
     const cleanUsername = username.trim();
     if (!cleanUsername || !password) {
       setError('Username dan password wajib diisi.');
       return;
     }
 
-    if (!configured && password !== confirmPassword) {
-      setError('Konfirmasi password tidak cocok.');
-      return;
-    }
-
     setSubmitting(true);
     try {
-      if (backendMode === 'static') {
-        const result = configured
-          ? await verifyStaticAdmin(cleanUsername, password)
-          : await setupStaticAdmin(cleanUsername, password);
-        if (!result.ok) {
-          setError(result.error);
-          return;
-        }
-        onSuccess(result.token, result.username);
-        setUsername('');
-        setPassword('');
-        setConfirmPassword('');
-        onClose();
-        return;
-      }
-
-      const endpoint = configured ? '/api/admin/login' : '/api/admin/setup';
-      const res = await fetch(endpoint, {
+      const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: cleanUsername, password }),
@@ -185,8 +153,10 @@ export function AdminLoginModal({
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
         setBackendMode('static');
-        setConfigured(hasStaticAdminClaimed());
-        setError('Server backend tidak tersedia. Dialihkan ke Mode Admin Lokal.');
+        setConfigured(false);
+        setError(
+          'Server autentikasi tidak tersedia. Silakan masuk menggunakan akun Google Admin resmi.'
+        );
         return;
       }
 
@@ -197,14 +167,13 @@ export function AdminLoginModal({
       };
 
       if (!res.ok || !payload.token) {
-        setError(payload.error || 'Autentikasi gagal. Periksa kembali kredensial Anda.');
+        setError(payload.error || 'Username atau password admin tidak sesuai.');
         return;
       }
 
       onSuccess(payload.token, payload.username || cleanUsername);
       setUsername('');
       setPassword('');
-      setConfirmPassword('');
       onClose();
     } catch {
       setError('Gagal terhubung ke layanan autentikasi admin. Periksa koneksi lalu coba kembali.');
@@ -213,7 +182,7 @@ export function AdminLoginModal({
     }
   };
 
-  const isStatic = backendMode === 'static';
+  const isServerConfigured = backendMode === 'server' && configured;
 
   return (
     <div
@@ -230,10 +199,10 @@ export function AdminLoginModal({
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0F2342] text-white">
-              {configured ? (
+              {isServerConfigured ? (
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <Lock className="h-4 w-4" aria-hidden="true" />
               )}
             </div>
             <div>
@@ -270,12 +239,12 @@ export function AdminLoginModal({
                 <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-extrabold text-emerald-950">
-                    Wajib untuk Sinkron Laptop ↔ HP Android &amp; GitHub
+                    Akses Resmi Pengurus (Sinkron Cloud)
                   </p>
                   <p className="mt-1 text-[11px] leading-relaxed text-emerald-900">
                     Masuk dengan akun Google Admin{' '}
                     <span className="font-mono font-semibold">{BOOTSTRAPPED_ADMIN_EMAIL}</span>{' '}
-                    agar semua perubahan atlet, turnamen, peringkat awal, dan pairing tersimpan permanen di Cloud Firestore dan langsung tampil sama di HP Android maupun situs GitHub.
+                    agar perubahan atlet, turnamen, peringkat awal, dan pairing tersimpan permanen di Cloud Firestore. Hanya akun terdaftar yang dapat masuk dan mengedit situs.
                   </p>
                 </div>
               </div>
@@ -333,46 +302,7 @@ export function AdminLoginModal({
               )}
             </div>
 
-            <div className="relative flex items-center py-1">
-              <div className="grow border-t border-slate-200" />
-              <span className="mx-3 shrink-0 text-[11px] font-semibold text-slate-500">
-                atau Mode Lokal / {isStatic ? 'Perangkat Ini Saja' : 'Server Dev Lokal'}
-              </span>
-              <div className="grow border-t border-slate-200" />
-            </div>
-
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-950">
-              <p className="font-bold">Catatan: Login Username &amp; Password tidak sinkron ke HP Android</p>
-              <p className="mt-0.5">
-                Perubahan hanya tersimpan di perangkat ini. Untuk sinkron antar perangkat (Laptop → HP Android), gunakan{' '}
-                <strong>Masuk dengan Google Admin</strong> di atas.
-              </p>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {isStatic && !configured && (
-                <div className="rounded-md border border-sky-200 bg-sky-50 px-3.5 py-3 text-xs leading-relaxed text-sky-950">
-                  <p className="font-bold">Aktivasi Akun Lokal</p>
-                  <p className="mt-1">
-                    Menyimpan akun admin lokal hanya di peramban ini.
-                  </p>
-                </div>
-              )}
-
-            {!isStatic && !configured && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-950">
-                <p className="font-bold">Aktivasi Pertama Kali</p>
-                <p className="mt-1">
-                  Tentukan username dan password admin untuk mengunci akses mode
-                  admin di sesi ini. Untuk konfigurasi permanen saat publikasi,
-                  tambahkan <code className="font-mono">ADMIN_USERNAME</code>{' '}
-                  dan <code className="font-mono">ADMIN_PASSWORD</code> di{' '}
-                  <strong>Settings → Secrets</strong>.
-                </p>
-              </div>
-            )}
-
-            {error && (
+            {error && !isServerConfigured && (
               <div
                 role="alert"
                 className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C]"
@@ -381,121 +311,127 @@ export function AdminLoginModal({
               </div>
             )}
 
-            <div>
-              <label
-                htmlFor="admin-auth-username"
-                className="mb-1 block text-xs font-semibold text-slate-700"
-              >
-                Username Admin
-              </label>
-              <input
-                id="admin-auth-username"
-                type="text"
-                autoComplete="username"
-                required
-                minLength={3}
-                maxLength={64}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Masukkan username admin"
-                className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
-              />
-            </div>
+            {isServerConfigured ? (
+              <>
+                <div className="relative flex items-center py-1">
+                  <div className="grow border-t border-slate-200" />
+                  <span className="mx-3 shrink-0 text-[11px] font-semibold text-slate-500">
+                    atau Login Username &amp; Password Admin
+                  </span>
+                  <div className="grow border-t border-slate-200" />
+                </div>
 
-            <div>
-              <label
-                htmlFor="admin-auth-password"
-                className="mb-1 block text-xs font-semibold text-slate-700"
-              >
-                Password Admin
-              </label>
-              <div className="relative flex items-center">
-                <input
-                  id="admin-auth-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={configured ? 'current-password' : 'new-password'}
-                  required
-                  minLength={configured ? 1 : 8}
-                  maxLength={128}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Masukkan password admin"
-                  className="h-10 w-full rounded-md border border-slate-300 pr-10 pl-3 text-sm focus:border-[#0F2342] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                  className="absolute right-2 inline-flex h-8 w-8 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="h-4 w-4" aria-hidden="true" />
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {error && (
+                    <div
+                      role="alert"
+                      className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C]"
+                    >
+                      {error}
+                    </div>
                   )}
-                </button>
-              </div>
-            </div>
 
-            {!configured && (
-              <div>
-                <label
-                  htmlFor="admin-auth-confirm"
-                  className="mb-1 block text-xs font-semibold text-slate-700"
-                >
-                  Konfirmasi Password
-                </label>
-                <input
-                  id="admin-auth-confirm"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={128}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Ulangi password admin"
-                  className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
-                />
+                  <div>
+                    <label
+                      htmlFor="admin-auth-username"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Username Admin
+                    </label>
+                    <input
+                      id="admin-auth-username"
+                      type="text"
+                      autoComplete="username"
+                      required
+                      minLength={1}
+                      maxLength={64}
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Masukkan username admin"
+                      className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="admin-auth-password"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Password Admin
+                    </label>
+                    <div className="relative flex items-center">
+                      <input
+                        id="admin-auth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        required
+                        minLength={1}
+                        maxLength={128}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Masukkan password admin"
+                        className="h-10 w-full rounded-md border border-slate-300 pr-10 pl-3 text-sm focus:border-[#0F2342] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                        className="absolute right-2 inline-flex h-8 w-8 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting || googleSubmitting}
+                      className="inline-flex h-10 items-center rounded-md bg-[#0F2342] px-5 text-xs font-bold text-white hover:bg-[#173360] disabled:opacity-60"
+                    >
+                      {submitting ? 'Memverifikasi...' : 'Masuk Mode Admin'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <div
+                data-testid="admin-login-locked-notice"
+                className="space-y-3"
+              >
+                <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-700">
+                  <p className="flex items-center gap-1.5 font-bold text-[#0F2342]">
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden="true" />
+                    <span>Pendaftaran Akun Admin Ditutup</span>
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    {backendMode === 'server'
+                      ? 'Login username & password dikunci hingga pemilik situs mengatur ADMIN_USERNAME dan ADMIN_PASSWORD di Settings → Secrets. Pengunjung umum tidak dapat membuat akun admin.'
+                      : 'Pada situs publik ini, akses Mode Admin dikunci khusus untuk akun Google Admin resmi PERCASI Kota Batam. Pengunjung umum tidak dapat membuat akun admin lokal.'}
+                  </p>
+                </div>
+                <div className="flex items-center justify-end border-t border-slate-200 pt-3">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Tutup
+                  </button>
+                </div>
               </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 pt-4">
-              {isStatic && configured ? (
-                <button
-                  type="button"
-                  onClick={handleResetStaticAdmin}
-                  className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-[#B91C1C]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Atur Ulang Akun Lokal</span>
-                </button>
-              ) : (
-                <span />
-              )}
-
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || googleSubmitting}
-                  className="inline-flex h-10 items-center rounded-md bg-[#0F2342] px-5 text-xs font-bold text-white hover:bg-[#173360] disabled:opacity-60"
-                >
-                  {submitting
-                    ? 'Memverifikasi...'
-                    : configured
-                      ? 'Masuk Mode Admin'
-                      : 'Aktifkan Mode Admin'}
-                </button>
-              </div>
-            </div>
-          </form>
           </div>
         )}
       </div>
